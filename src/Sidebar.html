@@ -6,9 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chartify - Chart Builder</title>
     
-    <!-- Include Chart.js and D3.js for advanced charting -->
+    <!-- Chart libraries, pinned to exact versions and loaded from jsDelivr. Only library code is fetched; no spreadsheet data is sent. -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.2.1/dist/chart.umd.js"></script>
-    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/d3-sankey@0.12.3/dist/d3-sankey.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/wordcloud@1.2.2/src/wordcloud2.js"></script>
     
@@ -60,8 +60,13 @@
         }
 
         .container {
-            padding: 16px;
+            padding: 10px;
             max-width: 100%;
+        }
+
+        #canvasBox {
+            display: none;
+            position: relative;
         }
 
         .section {
@@ -164,7 +169,7 @@
 
         .chart-types {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
             gap: 12px;
             margin-bottom: 16px;
         }
@@ -216,9 +221,9 @@
             background: white;
             border: 1px solid #e0e0e0;
             border-radius: 8px;
-            padding: 16px;
-            margin: 16px 0;
-            min-height: 300px;
+            padding: 8px;
+            margin: 12px 0;
+            min-height: 240px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -308,8 +313,8 @@
 
         .customization-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 16px;
+            grid-template-columns: 1fr;
+            gap: 8px;
         }
 
         .color-picker {
@@ -537,7 +542,7 @@
                         <div class="icon">📊</div>
                         <div>Select data and chart type to see preview</div>
                     </div>
-                    <canvas id="chartCanvas"></canvas>
+                    <div id="canvasBox"><canvas id="chartCanvas"></canvas></div>
                     <div id="d3Chart"></div>
                     <div class="loading" id="loadingSpinner">
                         <div class="spinner"></div>
@@ -584,7 +589,7 @@
 
                 <div class="customization-grid">
                     <div class="form-group">
-                        <label>
+                        <label title="Applies to the bubble and radar charts">
                             <input type="checkbox" id="showLegend" checked> Show Legend
                         </label>
                     </div>
@@ -691,12 +696,11 @@
                         <label for="exportFormat">Export Format</label>
                         <select id="exportFormat">
                             <option value="png">PNG Image</option>
-                            <option value="svg">SVG Vector</option>
-                            <option value="pdf">PDF Document</option>
+                            <option value="jpeg">JPEG Image</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label for="imageSize">Image Size</label>
+                        <label for="imageSize">Image Size (pixels)</label>
                         <select id="imageSize">
                             <option value="small">Small (400x300)</option>
                             <option value="medium" selected>Medium (800x600)</option>
@@ -711,7 +715,7 @@
                     • Select your data range first, then choose a chart type<br>
                     • Different chart types require different data structures<br>
                     • Use sample data to test chart types before using your own data<br>
-                    • Exported charts are saved to your Google Drive
+                    • Exported charts are saved in the Chartify Exports folder of your Google Drive and placed in the sheet beside your data
                 </div>
             </div>
         </div>
@@ -721,8 +725,10 @@
         // Global variables
         let currentData = null;
         let currentChart = null;
+        let hasRendered = false;
         let selectedChartType = null;
         let brandPalette = null;
+        let previewTimer = null;
         let chartConfig = {
             theme: 'modern',
             color: 'brand',
@@ -736,67 +742,131 @@
         // Chart types Chartify draws as cells on a sheet, loaded from the server
         let cellChartTypes = [];
 
+        // Export image sizes [width, height] in pixels
+        const IMAGE_SIZES = {
+            small: [400, 300],
+            medium: [800, 600],
+            large: [1200, 900],
+            xlarge: [1600, 1200]
+        };
+
+        const SANS = "'Google Sans', Roboto, Arial, sans-serif";
+        const THEMES = {
+            modern: { bg: '#ffffff', text: '#202124', grid: '#e8eaed', font: SANS, showGrid: true, stroke: '#ffffff' },
+            classic: { bg: '#fffdf7', text: '#222222', grid: '#cfc8b8', font: "Georgia, 'Times New Roman', serif", showGrid: true, stroke: '#222222' },
+            dark: { bg: '#202124', text: '#e8eaed', grid: '#3c4043', font: SANS, showGrid: true, stroke: '#202124' },
+            minimal: { bg: '#ffffff', text: '#5f6368', grid: 'rgba(0,0,0,0)', font: SANS, showGrid: false, stroke: '#ffffff' }
+        };
+
+        function byId(id) { return document.getElementById(id); }
+
+        function currentTheme() {
+            return THEMES[chartConfig.theme] || THEMES.modern;
+        }
+
         // Initialize the sidebar
         document.addEventListener('DOMContentLoaded', function() {
-            loadSelectedData();
             setupEventListeners();
+            loadSettings();
+            loadSelectedData(true);
             loadCellChartTypes();
             loadBrandPaletteStrip();
         });
 
+        // Reads the saved Settings and applies them to the controls: default theme,
+        // animations, tooltips, export format and export image size.
+        function loadSettings() {
+            google.script.run
+                .withSuccessHandler(function(settings) {
+                    if (!settings) return;
+                    chartConfig.enableAnimations = settings.animations !== false;
+                    chartConfig.showTooltips = settings.tooltips !== false;
+                    byId('enableAnimations').checked = chartConfig.enableAnimations;
+                    byId('showTooltips').checked = chartConfig.showTooltips;
+                    if (THEMES[settings.theme]) markTheme(settings.theme);
+                    if (settings.exportFormat) byId('exportFormat').value = settings.exportFormat;
+                    if (IMAGE_SIZES[settings.chartSize]) byId('imageSize').value = settings.chartSize;
+                })
+                .withFailureHandler(function() {
+                    // Defaults stay in place when the settings cannot be read.
+                })
+                .getUserSettings();
+        }
+
+        function markTheme(theme) {
+            document.querySelectorAll('.theme-option').forEach(el => {
+                el.classList.toggle('selected', el.dataset.theme === theme);
+            });
+            chartConfig.theme = theme;
+        }
+
+        // Makes a tile (a div) work like a button for keyboard users.
+        function makeClickable(element, handler) {
+            element.setAttribute('role', 'button');
+            element.setAttribute('tabindex', '0');
+            element.addEventListener('click', handler);
+            element.addEventListener('keydown', function(event) {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    handler.call(element, event);
+                }
+            });
+        }
+
         function setupEventListeners() {
             // Chart type selection
             document.querySelectorAll('.chart-type').forEach(element => {
-                element.addEventListener('click', function() {
+                makeClickable(element, function() {
                     selectChartType(this.dataset.type);
                 });
             });
 
             // Theme selection
             document.querySelectorAll('.theme-option').forEach(element => {
-                element.addEventListener('click', function() {
+                makeClickable(element, function() {
                     selectTheme(this.dataset.theme);
                 });
             });
 
             // Color selection
             document.querySelectorAll('.color-option').forEach(element => {
-                element.addEventListener('click', function() {
+                element.setAttribute('aria-label', element.dataset.color === 'brand' ? 'Saved brand palette' : element.dataset.color + ' palette');
+                makeClickable(element, function() {
                     selectColor(this.dataset.color);
                 });
             });
 
             // Customization inputs
-            document.getElementById('chartTitle').addEventListener('input', function() {
+            byId('chartTitle').addEventListener('input', function() {
                 chartConfig.title = this.value;
-                updatePreview();
+                updatePreview(true);
             });
 
-            document.getElementById('showLegend').addEventListener('change', function() {
+            byId('showLegend').addEventListener('change', function() {
                 chartConfig.showLegend = this.checked;
                 updatePreview();
             });
 
-            document.getElementById('showTooltips').addEventListener('change', function() {
+            byId('showTooltips').addEventListener('change', function() {
                 chartConfig.showTooltips = this.checked;
                 updatePreview();
             });
 
-            document.getElementById('enableAnimations').addEventListener('change', function() {
+            byId('enableAnimations').addEventListener('change', function() {
                 chartConfig.enableAnimations = this.checked;
                 updatePreview();
             });
 
-            document.getElementById('showLabels').addEventListener('change', function() {
+            byId('showLabels').addEventListener('change', function() {
                 chartConfig.showLabels = this.checked;
                 updatePreview();
             });
 
             // Sheet charts
-            document.getElementById('cellChartType').addEventListener('change', updateCellChartShape);
+            byId('cellChartType').addEventListener('change', updateCellChartShape);
 
-            document.getElementById('cellNumberFormat').addEventListener('change', function() {
-                document.getElementById('cellCustomFormatGroup')
+            byId('cellNumberFormat').addEventListener('change', function() {
+                byId('cellCustomFormatGroup')
                     .classList.toggle('hidden', this.value !== 'custom');
             });
         }
@@ -868,7 +938,7 @@
                             palette.series[0] + ' 0%, ' +
                             palette.series[palette.series.length - 1] + ' 100%)';
                     }
-                    if (currentChart) updatePreview();
+                    if (hasRendered) updatePreview();
 
                     var markup = '<span class="palette-name">' + escapeHtml(palette.name) + '</span>';
                     for (var i = 0; i < palette.series.length; i++) {
@@ -926,56 +996,60 @@
                 });
         }
 
-        function loadSelectedData() {
-            showAlert('Loading selected data...', 'info');
-            
+
+        // quiet: used when the sidebar opens, so a sheet with nothing selected does
+        // not greet the user with an error.
+        function loadSelectedData(quiet) {
+            if (!quiet) showAlert('Loading selected data...', 'info');
+
             google.script.run
                 .withSuccessHandler(function(result) {
-                    if (result.success) {
+                    if (result && result.success) {
                         currentData = result;
+                        clearChart();
                         displayDataInfo(result);
                         enableGenerateButton();
-                        showAlert('Data loaded successfully!', 'success');
-                    } else {
-                        showAlert(result.error || 'Failed to load data', 'error');
-                        showSampleData();
+                        if (!quiet) showAlert('Data loaded successfully!', 'success');
+                    } else if (!quiet) {
+                        showAlert((result && result.error) || 'Failed to load data', 'error');
                     }
                 })
                 .withFailureHandler(function(error) {
                     console.error('Error loading data:', error);
-                    showAlert('Error loading data. Using sample data instead.', 'error');
-                    showSampleData();
+                    if (!quiet) showAlert('Error loading data: ' + ((error && error.message) || 'unknown error'), 'error');
                 })
                 .getSelectedData();
         }
 
         function loadRangeData() {
-            const rangeInput = document.getElementById('rangeInput').value.trim();
+            const rangeInput = byId('rangeInput').value.trim();
             if (!rangeInput) {
                 showAlert('Please enter a valid range (e.g., A1:D10)', 'error');
                 return;
             }
 
             showAlert('Loading range data...', 'info');
-            
+
             google.script.run
                 .withSuccessHandler(function(result) {
-                    if (result.success) {
+                    if (result && result.success) {
                         currentData = result;
+                        clearChart();
                         displayDataInfo(result);
                         enableGenerateButton();
                         showAlert('Range data loaded successfully!', 'success');
                     } else {
-                        showAlert(result.error || 'Failed to load range data', 'error');
+                        showAlert((result && result.error) || 'Failed to load range data', 'error');
                     }
                 })
                 .withFailureHandler(function(error) {
                     console.error('Error loading range data:', error);
-                    showAlert('Error loading range data', 'error');
+                    showAlert('Error loading range data: ' + ((error && error.message) || 'unknown error'), 'error');
                 })
                 .getDataFromRange(rangeInput);
         }
 
+        // Sample data is only ever shown in the sidebar. It is never written to the sheet.
         function showSampleData() {
             if (!selectedChartType) {
                 showAlert('Please select a chart type first', 'info');
@@ -986,22 +1060,24 @@
                 .withSuccessHandler(function(sampleData) {
                     currentData = {
                         success: true,
+                        isSample: true,
                         headers: sampleData.headers,
                         data: sampleData.data,
                         rangeInfo: {
                             sheet: 'Sample Data',
-                            range: 'Sample',
+                            range: 'Sample data (not from your sheet)',
                             numRows: sampleData.data.length + 1,
                             numCols: sampleData.headers.length
                         }
                     };
+                    clearChart();
                     displayDataInfo(currentData);
                     enableGenerateButton();
-                    showAlert('Sample data loaded for ' + selectedChartType + ' chart', 'success');
+                    showAlert('Sample data loaded for the ' + selectedChartType + ' chart. It is example data, not yours.', 'success');
                 })
                 .withFailureHandler(function(error) {
                     console.error('Error loading sample data:', error);
-                    showAlert('Error loading sample data', 'error');
+                    showAlert('Error loading sample data: ' + ((error && error.message) || 'unknown error'), 'error');
                 })
                 .getSampleData(selectedChartType);
         }
@@ -1009,18 +1085,21 @@
         function selectChartType(chartType) {
             // Update UI
             document.querySelectorAll('.chart-type').forEach(el => {
-                el.classList.remove('selected');
+                el.classList.toggle('selected', el.dataset.type === chartType);
+                el.setAttribute('aria-pressed', el.dataset.type === chartType ? 'true' : 'false');
             });
-            document.querySelector(`[data-type="${chartType}"]`).classList.add('selected');
-            
+
             selectedChartType = chartType;
-            
+            clearChart();
+
             // Show sections
-            document.getElementById('previewSection').style.display = 'block';
-            document.getElementById('customizationSection').style.display = 'block';
-            
-            // Enable buttons if data is available
-            if (currentData && currentData.success) {
+            byId('previewSection').style.display = 'block';
+            byId('customizationSection').style.display = 'block';
+
+            // Sample data is shaped for one chart type, so follow the selection.
+            if (currentData && currentData.isSample) {
+                showSampleData();
+            } else if (currentData && currentData.success) {
                 enableGenerateButton();
             }
 
@@ -1028,21 +1107,15 @@
         }
 
         function selectTheme(theme) {
-            document.querySelectorAll('.theme-option').forEach(el => {
-                el.classList.remove('selected');
-            });
-            document.querySelector(`[data-theme="${theme}"]`).classList.add('selected');
-            
-            chartConfig.theme = theme;
+            markTheme(theme);
             updatePreview();
         }
 
         function selectColor(color) {
             document.querySelectorAll('.color-option').forEach(el => {
-                el.classList.remove('selected');
+                el.classList.toggle('selected', el.dataset.color === color);
             });
-            document.querySelector(`[data-color="${color}"]`).classList.add('selected');
-            
+
             chartConfig.color = color;
             updatePreview();
         }
@@ -1050,20 +1123,27 @@
         function displayDataInfo(data) {
             if (!data || !data.success) return;
 
-            const dataInfoEl = document.getElementById('dataInfo');
-            document.getElementById('rangeDisplay').textContent = data.rangeInfo.range;
-            document.getElementById('rowCount').textContent = data.rangeInfo.numRows - 1;
-            document.getElementById('colCount').textContent = data.rangeInfo.numCols;
-            document.getElementById('headersDisplay').textContent = data.headers.join(', ');
-            
+            const dataInfoEl = byId('dataInfo');
+            byId('rangeDisplay').textContent = data.rangeInfo.range;
+            byId('rowCount').textContent = data.rangeInfo.numRows - 1;
+            byId('colCount').textContent = data.rangeInfo.numCols;
+            byId('headersDisplay').textContent = data.headers.join(', ');
+
             dataInfoEl.classList.remove('hidden');
             dataInfoEl.classList.add('fade-in');
         }
 
         function enableGenerateButton() {
             if (currentData && currentData.success && selectedChartType) {
-                document.getElementById('generateBtn').disabled = false;
+                byId('generateBtn').disabled = false;
             }
+        }
+
+        function setBusy(isBusy) {
+            byId('loadingSpinner').style.display = isBusy ? 'block' : 'none';
+            const placeholder = document.querySelector('.preview-placeholder');
+            if (isBusy) placeholder.style.display = 'none';
+            else if (!hasRendered) placeholder.style.display = 'flex';
         }
 
         function generateChart() {
@@ -1072,41 +1152,55 @@
                 return;
             }
 
-            // Show loading
-            document.getElementById('loadingSpinner').style.display = 'block';
-            document.querySelector('.preview-placeholder').style.display = 'none';
+            setBusy(true);
 
             // Validate data for selected chart type
             google.script.run
                 .withSuccessHandler(function(validation) {
-                    if (validation.isValid) {
+                    if (validation && validation.isValid) {
                         createChart();
                     } else {
-                        document.getElementById('loadingSpinner').style.display = 'none';
-                        document.querySelector('.preview-placeholder').style.display = 'flex';
-                        showAlert(validation.error || validation.messages.join(', '), 'error');
+                        clearChart();
+                        setBusy(false);
+                        showAlert((validation && (validation.error || (validation.messages || []).join(', '))) || 'This data does not fit the chart type.', 'error');
                     }
                 })
                 .withFailureHandler(function(error) {
-                    document.getElementById('loadingSpinner').style.display = 'none';
-                    document.querySelector('.preview-placeholder').style.display = 'flex';
+                    setBusy(false);
                     console.error('Validation error:', error);
-                    showAlert('Error validating data', 'error');
+                    showAlert('Error validating data: ' + ((error && error.message) || 'unknown error'), 'error');
                 })
-                .validateDataForChart(selectedChartType, currentData);
+                .validateDataForChart(selectedChartType, { headers: currentData.headers, data: currentData.data });
         }
 
-        function createChart() {
-            const canvas = document.getElementById('chartCanvas');
-            const d3Container = document.getElementById('d3Chart');
-            
-            // Clear previous charts
+        // Removes the chart on screen, so a canvas chart never lingers behind an SVG
+        // chart and Export never reads a stale or destroyed chart.
+        function clearChart() {
             if (currentChart) {
                 currentChart.destroy();
+                currentChart = null;
             }
-            d3Container.innerHTML = '';
+            clearTimeout(previewTimer);
+            byId('d3Chart').innerHTML = '';
+            byId('canvasBox').style.display = 'none';
+            hasRendered = false;
+            byId('exportBtn').disabled = true;
+            const placeholder = document.querySelector('.preview-placeholder');
+            if (placeholder) placeholder.style.display = 'flex';
+        }
+
+        // Draws the chart for the selected type from the loaded data. Returns an
+        // error message, or '' when the chart was drawn.
+        function renderSelected() {
+            const canvas = byId('chartCanvas');
+            const d3Container = byId('d3Chart');
+            const canvasBox = byId('canvasBox');
+
+            clearChart();
+            document.querySelector('.preview-placeholder').style.display = 'none';
 
             try {
+                sizeCanvasBox();
                 switch (selectedChartType) {
                     case 'sankey':
                         createSankeyChart(d3Container);
@@ -1135,83 +1229,291 @@
                     default:
                         throw new Error('Unsupported chart type');
                 }
-
-                document.getElementById('loadingSpinner').style.display = 'none';
-                document.getElementById('exportBtn').disabled = false;
-                showAlert('Chart generated successfully!', 'success');
-
+                hasRendered = true;
+                return '';
             } catch (error) {
                 console.error('Error creating chart:', error);
-                document.getElementById('loadingSpinner').style.display = 'none';
-                document.querySelector('.preview-placeholder').style.display = 'flex';
-                showAlert('Error creating chart: ' + error.message, 'error');
+                d3Container.innerHTML = '';
+                canvasBox.style.display = 'none';
+                if (/circular/i.test(error.message)) {
+                    return 'A Sankey chart cannot contain a loop (a flow that leads back to an earlier node). Check the Source and Target columns.';
+                }
+                return error.message;
             }
         }
 
-        // Chart creation functions
-        function createBubbleChart(canvas) {
-            const ctx = canvas.getContext('2d');
-            
-            const data = currentData.data.map(row => ({
-                x: parseFloat(row[0]) || 0,
-                y: parseFloat(row[1]) || 0,
-                r: Math.sqrt(parseFloat(row[2]) || 0) * 5,
-                label: row[3] || ''
-            }));
+        function createChart() {
+            const message = renderSelected();
+            setBusy(false);
 
-            currentChart = new Chart(ctx, {
-                type: 'bubble',
-                data: {
-                    datasets: [{
-                        label: chartConfig.title || 'Bubble Chart',
-                        data: data,
-                        backgroundColor: getColorPalette(1, 0.6),
-                        borderColor: getColorPalette(1, 1),
-                        borderWidth: 2
-                    }]
-                },
-                options: getChartOptions('bubble')
-            });
+            if (message) {
+                byId('exportBtn').disabled = true;
+                showAlert('Error creating chart: ' + message, 'error');
+                return;
+            }
 
-            canvas.style.display = 'block';
+            byId('exportBtn').disabled = false;
+            showAlert('Chart generated successfully!', 'success');
         }
 
-        function createRadarChart(canvas) {
-            const ctx = canvas.getContext('2d');
-            
-            const labels = currentData.headers.slice(1);
-            const datasets = currentData.data.map((row, index) => ({
-                label: row[0],
-                data: row.slice(1).map(val => parseFloat(val) || 0),
-                backgroundColor: getColorPalette(1, 0.2)[0],
-                borderColor: getColorPalette(1, 1)[0],
-                borderWidth: 2,
-                pointBackgroundColor: getColorPalette(1, 1)[0],
-                pointBorderColor: '#fff',
-                pointHoverBackgroundColor: '#fff',
-                pointHoverBorderColor: getColorPalette(1, 1)[0]
-            }));
+        // ---- Helpers shared by the chart renderers ----
 
-            currentChart = new Chart(ctx, {
-                type: 'radar',
-                data: { labels, datasets },
-                options: getChartOptions('radar')
+        function requireLibrary(name, present) {
+            if (!present) {
+                throw new Error('The ' + name + ' library could not be loaded, so this chart cannot be drawn. Check your network connection and reopen the sidebar.');
+            }
+        }
+
+        // Width available to a chart inside the preview box (the sidebar is 300 px wide).
+        function chartWidth() {
+            const box = document.querySelector('.chart-preview');
+            const available = box ? box.clientWidth - 34 : 0;
+            return Math.max(220, Math.min(560, available || 260));
+        }
+
+        function chartHeight() {
+            return Math.round(chartWidth() * 0.85);
+        }
+
+        function sizeCanvasBox() {
+            const box = byId('canvasBox');
+            box.style.width = chartWidth() + 'px';
+            box.style.height = chartHeight() + 'px';
+        }
+
+        function effectiveTitle() {
+            return chartConfig.title || (currentData && currentData.isSample ? 'Sample data' : '');
+        }
+
+        function cell(value) {
+            return String(value == null ? '' : value).trim() || '(blank)';
+        }
+
+        function num(value) {
+            const parsed = parseFloat(value);
+            return isFinite(parsed) ? parsed : 0;
+        }
+
+        // Black or white text, whichever reads better on the given hex or rgb background.
+        function readableOn(color) {
+            const m = /^#?([0-9a-f]{6})$/i.exec(String(color).trim());
+            let r = 255, g = 255, b = 255;
+            if (m) {
+                r = parseInt(m[1].substr(0, 2), 16);
+                g = parseInt(m[1].substr(2, 2), 16);
+                b = parseInt(m[1].substr(4, 2), 16);
+            }
+            const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            return luminance > 0.6 ? '#202124' : '#ffffff';
+        }
+
+        // A drawing surface for the d3 charts: themed background, optional title, a
+        // viewBox so the export can scale it without losing sharpness.
+        function makeSvg(container) {
+            const width = chartWidth();
+            const height = chartHeight();
+            const theme = currentTheme();
+
+            d3.select(container).selectAll('*').remove();
+            const svg = d3.select(container)
+                .append('svg')
+                .attr('xmlns', 'http://www.w3.org/2000/svg')
+                .attr('width', width)
+                .attr('height', height)
+                .attr('viewBox', '0 0 ' + width + ' ' + height)
+                .style('max-width', '100%')
+                .style('font-family', theme.font);
+
+            svg.append('rect')
+                .attr('width', width)
+                .attr('height', height)
+                .attr('fill', theme.bg);
+
+            let top = 6;
+            const title = effectiveTitle();
+            if (title) {
+                svg.append('text')
+                    .attr('x', width / 2)
+                    .attr('y', 18)
+                    .attr('text-anchor', 'middle')
+                    .style('font-size', '13px')
+                    .style('font-weight', '600')
+                    .style('fill', theme.text)
+                    .text(title);
+                top = 30;
+            }
+
+            return { svg: svg, width: width, height: height, top: top, theme: theme };
+        }
+
+        // Native hover text for the d3 charts, switched by "Show Tooltips".
+        function addTooltips(selection, textFor) {
+            if (!chartConfig.showTooltips) return;
+            selection.append('title').text(textFor);
+        }
+
+        // Options shared by the Chart.js charts, taken from the theme and the toggles.
+        function getChartOptions(type) {
+            const theme = currentTheme();
+            const grid = { color: theme.grid, display: theme.showGrid };
+            const ticks = { color: theme.text };
+            const baseOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: {
+                    duration: chartConfig.enableAnimations ? 1000 : 0
+                },
+                font: { family: theme.font },
+                plugins: {
+                    title: {
+                        display: !!effectiveTitle(),
+                        text: effectiveTitle(),
+                        color: theme.text
+                    },
+                    legend: {
+                        display: chartConfig.showLegend,
+                        labels: { color: theme.text }
+                    },
+                    tooltip: {
+                        enabled: chartConfig.showTooltips
+                    }
+                },
+                scales: {
+                    x: { grid: grid, ticks: ticks, title: { display: false } },
+                    y: { grid: grid, ticks: ticks }
+                }
+            };
+
+            if (type === 'radar') {
+                baseOptions.scales = {
+                    r: {
+                        beginAtZero: true,
+                        grid: grid,
+                        angleLines: { color: theme.grid, display: theme.showGrid },
+                        ticks: { color: theme.text, backdropColor: 'rgba(0,0,0,0)' },
+                        pointLabels: {
+                            display: chartConfig.showLabels,
+                            color: theme.text
+                        }
+                    }
+                };
+            }
+
+            if (type === 'funnel') {
+                baseOptions.indexAxis = 'y';
+                baseOptions.plugins.legend.display = false;
+                baseOptions.scales.x.beginAtZero = true;
+            }
+
+            if (type === 'waterfall') {
+                baseOptions.plugins.legend.display = false;
+            }
+
+            return baseOptions;
+        }
+
+        // Fills the canvas with the theme background, behind the chart, so an exported
+        // image is never transparent (a transparent PNG turns black as a JPEG).
+        const backgroundPlugin = {
+            id: 'chartifyBackground',
+            beforeDraw: function(chart) {
+                const ctx = chart.ctx;
+                ctx.save();
+                ctx.globalCompositeOperation = 'destination-over';
+                ctx.fillStyle = currentTheme().bg;
+                ctx.fillRect(0, 0, chart.width, chart.height);
+                ctx.restore();
+            }
+        };
+
+        function newCanvasChart(canvas, config) {
+            requireLibrary('Chart.js', typeof Chart !== 'undefined');
+            config.plugins = [backgroundPlugin];
+            currentChart = new Chart(canvas.getContext('2d'), config);
+            byId('canvasBox').style.display = 'block';
+        }
+
+        // ---- Chart creation functions ----
+
+        // One dataset per category (the fourth column), sized by the third column.
+        function createBubbleChart(canvas) {
+            const groups = [];
+            const byGroup = {};
+            let maxSize = 0;
+
+            currentData.data.forEach(row => {
+                const name = cell(row[3]);
+                if (!byGroup[name]) {
+                    byGroup[name] = [];
+                    groups.push(name);
+                }
+                const size = Math.max(0, num(row[2]));
+                if (size > maxSize) maxSize = size;
+                byGroup[name].push({ x: num(row[0]), y: num(row[1]), size: size });
             });
 
-            canvas.style.display = 'block';
+            // Radius 5 to 24 px, proportional to the square root so area follows the value.
+            const radius = size => maxSize > 0 ? 5 + 19 * Math.sqrt(size / maxSize) : 5;
+            const fills = getColorPalette(groups.length, 0.65);
+            const edges = getColorPalette(groups.length, 1);
+
+            const options = getChartOptions('bubble');
+            options.plugins.tooltip.callbacks = {
+                label: function(item) {
+                    const raw = item.raw;
+                    return item.dataset.label + ': x ' + raw.x + ', y ' + raw.y + ', size ' + raw.size;
+                }
+            };
+
+            newCanvasChart(canvas, {
+                type: 'bubble',
+                data: {
+                    datasets: groups.map((name, index) => ({
+                        label: name,
+                        data: byGroup[name].map(p => ({ x: p.x, y: p.y, r: radius(p.size), size: p.size })),
+                        backgroundColor: fills[index],
+                        borderColor: edges[index],
+                        borderWidth: 2
+                    }))
+                },
+                options: options
+            });
+        }
+
+        // One filled shape per row, each in its own palette colour.
+        function createRadarChart(canvas) {
+            const labels = currentData.headers.slice(1);
+            const fills = getColorPalette(currentData.data.length, 0.2);
+            const edges = getColorPalette(currentData.data.length, 1);
+
+            newCanvasChart(canvas, {
+                type: 'radar',
+                data: {
+                    labels: labels,
+                    datasets: currentData.data.map((row, index) => ({
+                        label: cell(row[0]),
+                        data: row.slice(1).map(num),
+                        backgroundColor: fills[index],
+                        borderColor: edges[index],
+                        borderWidth: 2,
+                        pointBackgroundColor: edges[index],
+                        pointBorderColor: '#fff',
+                        pointHoverBackgroundColor: '#fff',
+                        pointHoverBorderColor: edges[index]
+                    }))
+                },
+                options: getChartOptions('radar')
+            });
         }
 
         function createSankeyChart(container) {
-            const width = 350;
-            const height = 280;
-            
-            // Clear container
-            d3.select(container).selectAll("*").remove();
+            requireLibrary('d3', typeof d3 !== 'undefined');
+            requireLibrary('d3-sankey', typeof d3 !== 'undefined' && typeof d3.sankey === 'function');
 
-            const svg = d3.select(container)
-                .append("svg")
-                .attr("width", width)
-                .attr("height", height);
+            const frame = makeSvg(container);
+            const svg = frame.svg;
+            const width = frame.width;
+            const height = frame.height;
 
             // Process data for sankey
             const nodes = [];
@@ -1219,9 +1521,9 @@
             const nodeMap = new Map();
 
             currentData.data.forEach(row => {
-                const source = row[0];
-                const target = row[1];
-                const value = parseFloat(row[2]) || 0;
+                const source = cell(row[0]);
+                const target = cell(row[1]);
+                const value = num(row[2]);
 
                 if (!nodeMap.has(source)) {
                     nodeMap.set(source, nodes.length);
@@ -1239,149 +1541,171 @@
                 });
             });
 
+            const labelRoom = chartConfig.showLabels ? 62 : 4;
             const sankey = d3.sankey()
-                .nodeWidth(15)
+                .nodeWidth(12)
                 .nodePadding(10)
-                .extent([[1, 5], [width - 1, height - 5]]);
+                .extent([[labelRoom, frame.top], [width - labelRoom, height - 6]]);
 
             const { nodes: sankeyNodes, links: sankeyLinks } = sankey({
                 nodes: nodes.map(d => Object.assign({}, d)),
                 links: links.map(d => Object.assign({}, d))
             });
 
-            // Draw links
-            svg.append("g")
-                .selectAll("path")
+            const colors = getColorPalette(nodes.length, 1);
+
+            // Draw links, each in the colour of the node it leaves
+            const linkPaths = svg.append('g')
+                .selectAll('path')
                 .data(sankeyLinks)
-                .join("path")
-                .attr("d", d3.sankeyLinkHorizontal())
-                .attr("stroke", getColorPalette(1, 0.5)[0])
-                .attr("stroke-width", d => Math.max(1, d.width))
-                .attr("fill", "none");
+                .join('path')
+                .attr('d', d3.sankeyLinkHorizontal())
+                .attr('stroke', d => colors[d.source.index])
+                .attr('stroke-opacity', 0.4)
+                .attr('stroke-width', d => Math.max(1, d.width))
+                .attr('fill', 'none');
+            addTooltips(linkPaths, d => d.source.name + ' to ' + d.target.name + ': ' + d.value);
 
             // Draw nodes
-            svg.append("g")
-                .selectAll("rect")
+            const nodeRects = svg.append('g')
+                .selectAll('rect')
                 .data(sankeyNodes)
-                .join("rect")
-                .attr("x", d => d.x0)
-                .attr("y", d => d.y0)
-                .attr("height", d => d.y1 - d.y0)
-                .attr("width", d => d.x1 - d.x0)
-                .attr("fill", getColorPalette(nodes.length, 0.8))
-                .attr("stroke", "#000");
+                .join('rect')
+                .attr('x', d => d.x0)
+                .attr('y', d => d.y0)
+                .attr('height', d => Math.max(1, d.y1 - d.y0))
+                .attr('width', d => d.x1 - d.x0)
+                .attr('fill', d => colors[d.index])
+                .attr('stroke', frame.theme.stroke);
+            addTooltips(nodeRects, d => d.name + ': ' + d.value);
 
             // Add labels
-            svg.append("g")
-                .selectAll("text")
-                .data(sankeyNodes)
-                .join("text")
-                .attr("x", d => d.x0 < width / 2 ? d.x1 + 6 : d.x0 - 6)
-                .attr("y", d => (d.y1 + d.y0) / 2)
-                .attr("dy", "0.35em")
-                .attr("text-anchor", d => d.x0 < width / 2 ? "start" : "end")
-                .style("font-size", "12px")
-                .style("fill", "#333")
-                .text(d => d.name);
+            if (chartConfig.showLabels) {
+                svg.append('g')
+                    .selectAll('text')
+                    .data(sankeyNodes)
+                    .join('text')
+                    .attr('x', d => d.x0 < width / 2 ? d.x1 + 4 : d.x0 - 4)
+                    .attr('y', d => (d.y1 + d.y0) / 2)
+                    .attr('dy', '0.35em')
+                    .attr('text-anchor', d => d.x0 < width / 2 ? 'start' : 'end')
+                    .style('font-size', '10px')
+                    .style('fill', frame.theme.text)
+                    .text(d => d.name);
+            }
         }
 
+        // Word size follows frequency: the most frequent word is drawn at about a
+        // fifth of the chart width and the rest in proportion.
         function createWordCloud(container) {
-            const width = 350;
-            const height = 280;
-            
-            // Clear container
+            requireLibrary('word cloud', typeof window.WordCloud === 'function');
+
+            const width = chartWidth();
+            const height = chartHeight();
+            const theme = currentTheme();
+
             container.innerHTML = '';
-            
-            const words = currentData.data.map(row => [
-                row[0] || '',
-                parseInt(row[1]) || 1
-            ]);
+
+            const words = currentData.data
+                .map(row => [cell(row[0]), num(row[1])])
+                .filter(entry => entry[1] > 0);
+            if (!words.length) {
+                throw new Error('Every word has a frequency of zero, so there is nothing to draw.');
+            }
+            const maxWeight = Math.max.apply(null, words.map(entry => entry[1]));
+            const colors = getColorPalette(6, 1);
 
             const canvas = document.createElement('canvas');
             canvas.width = width;
             canvas.height = height;
+            canvas.style.maxWidth = '100%';
             container.appendChild(canvas);
 
-            WordCloud(canvas, {
+            // Each word keeps one colour, chosen from the word itself.
+            const colorFor = function(word) {
+                let sum = 0;
+                for (let i = 0; i < word.length; i++) sum += word.charCodeAt(i);
+                return colors[sum % colors.length];
+            };
+
+            window.WordCloud(canvas, {
                 list: words,
-                gridSize: 8,
+                gridSize: 6,
                 weightFactor: function(size) {
-                    return Math.pow(size, 2.3) * width / 1024;
+                    return Math.max(9, (size / maxWeight) * (width / 5));
                 },
-                fontFamily: 'Times, serif',
-                color: function() {
-                    const colors = getColorPalette(6, 1);
-                    return colors[Math.floor(Math.random() * colors.length)];
-                },
-                rotateRatio: 0.5,
-                backgroundColor: '#fff'
+                fontFamily: theme.font,
+                color: colorFor,
+                rotateRatio: 0.3,
+                shrinkToFit: true,
+                backgroundColor: theme.bg
             });
         }
 
         function createTreemapChart(container) {
-            const width = 350;
-            const height = 280;
-            
-            d3.select(container).selectAll("*").remove();
+            requireLibrary('d3', typeof d3 !== 'undefined');
 
-            const svg = d3.select(container)
-                .append("svg")
-                .attr("width", width)
-                .attr("height", height);
+            const frame = makeSvg(container);
+            const svg = frame.svg;
 
             const data = {
-                children: currentData.data.map(row => ({
-                    name: row[0],
-                    value: parseFloat(row[1]) || 0
-                }))
+                children: currentData.data
+                    .map(row => ({ name: cell(row[0]), value: Math.max(0, num(row[1])) }))
+                    .filter(item => item.value > 0)
             };
+            if (!data.children.length) {
+                throw new Error('Every value is zero, so there is nothing to draw.');
+            }
 
             const root = d3.hierarchy(data)
                 .sum(d => d.value)
                 .sort((a, b) => b.value - a.value);
 
             d3.treemap()
-                .size([width, height])
+                .size([frame.width, frame.height - frame.top])
                 .paddingInner(2)
                 (root);
 
-            const colors = getColorPalette(data.children.length, 0.8);
+            const colors = getColorPalette(data.children.length, 1);
+            const leaves = root.leaves();
+            const group = svg.append('g').attr('transform', 'translate(0,' + frame.top + ')');
 
-            svg.selectAll("rect")
-                .data(root.leaves())
-                .join("rect")
-                .attr("x", d => d.x0)
-                .attr("y", d => d.y0)
-                .attr("width", d => d.x1 - d.x0)
-                .attr("height", d => d.y1 - d.y0)
-                .attr("fill", (d, i) => colors[i % colors.length])
-                .attr("stroke", "#fff")
-                .attr("stroke-width", 1);
+            const rects = group.selectAll('rect')
+                .data(leaves)
+                .join('rect')
+                .attr('x', d => d.x0)
+                .attr('y', d => d.y0)
+                .attr('width', d => d.x1 - d.x0)
+                .attr('height', d => d.y1 - d.y0)
+                .attr('fill', (d, i) => colors[i % colors.length])
+                .attr('stroke', frame.theme.stroke)
+                .attr('stroke-width', 1);
+            addTooltips(rects, d => d.data.name + ': ' + d.value);
 
-            svg.selectAll("text")
-                .data(root.leaves())
-                .join("text")
-                .attr("x", d => d.x0 + 3)
-                .attr("y", d => d.y0 + 15)
-                .style("font-size", "11px")
-                .style("fill", "#333")
-                .text(d => d.data.name);
+            if (chartConfig.showLabels) {
+                group.selectAll('text')
+                    .data(leaves.filter(d => d.x1 - d.x0 > 42 && d.y1 - d.y0 > 18))
+                    .join('text')
+                    .attr('x', d => d.x0 + 4)
+                    .attr('y', d => d.y0 + 14)
+                    .style('font-size', '11px')
+                    .style('fill', (d) => readableOn(colors[leaves.indexOf(d) % colors.length]))
+                    .text(d => d.data.name);
+            }
         }
 
         // Stages are drawn as horizontal bars ordered top to bottom, each one the
         // stage's own value. Nothing is scaled or invented.
         function createFunnelChart(canvas) {
-            const ctx = canvas.getContext('2d');
-
             const labels = currentData.data.map(row => String(row[0] == null ? '' : row[0]));
-            const values = currentData.data.map(row => parseFloat(row[1]) || 0);
+            const values = currentData.data.map(row => num(row[1]));
 
-            currentChart = new Chart(ctx, {
+            newCanvasChart(canvas, {
                 type: 'bar',
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: chartConfig.title || currentData.headers[1] || 'Value',
+                        label: currentData.headers[1] || 'Value',
                         data: values,
                         backgroundColor: getColorPalette(values.length, 0.85),
                         borderColor: getColorPalette(1, 1)[0],
@@ -1390,63 +1714,70 @@
                 },
                 options: getChartOptions('funnel')
             });
-
-            canvas.style.display = 'block';
         }
 
         // Each bar spans from the running total before the change to the running
         // total after it, so the bars step up and down from the user's own values.
+        // A final bar shows the total those changes add up to.
         function createWaterfallChart(canvas) {
-            const ctx = canvas.getContext('2d');
             const direction = getDirectionColors();
 
             const labels = [];
             const spans = [];
             const colors = [];
+            const changes = [];
             let running = 0;
 
             currentData.data.forEach(row => {
-                const change = parseFloat(row[1]) || 0;
+                const change = num(row[1]);
                 const start = running;
                 running += change;
                 labels.push(String(row[0] == null ? '' : row[0]));
                 spans.push([start, running]);
+                changes.push(change);
                 colors.push(change >= 0 ? direction.positive : direction.negative);
             });
 
-            currentChart = new Chart(ctx, {
+            labels.push('Total');
+            spans.push([0, running]);
+            changes.push(running);
+            colors.push(brandPalette && brandPalette.accent ? brandPalette.accent : '#174ea6');
+
+            const options = getChartOptions('waterfall');
+            options.plugins.tooltip.callbacks = {
+                label: function(item) {
+                    const isTotal = item.dataIndex === labels.length - 1;
+                    return (isTotal ? 'Total: ' : 'Change: ') + changes[item.dataIndex] +
+                        ' (running total ' + spans[item.dataIndex][1] + ')';
+                }
+            };
+
+            newCanvasChart(canvas, {
                 type: 'bar',
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: chartConfig.title || currentData.headers[1] || 'Change',
+                        label: currentData.headers[1] || 'Change',
                         data: spans,
                         backgroundColor: colors,
                         borderColor: colors,
                         borderWidth: 1
                     }]
                 },
-                options: getChartOptions('waterfall')
+                options: options
             });
-
-            canvas.style.display = 'block';
         }
 
         // Every column except the last is a level of the hierarchy; the last column
         // is the value. With two columns that is a single ring.
         function createSunburstChart(container) {
-            const width = 300;
-            const height = 280;
-            const radius = Math.min(width, height) / 2;
+            requireLibrary('d3', typeof d3 !== 'undefined');
 
-            d3.select(container).selectAll('*').remove();
-
-            const svg = d3.select(container)
-                .append('svg')
-                .attr('width', width)
-                .attr('height', height)
+            const frame = makeSvg(container);
+            const radius = Math.min(frame.width, frame.height - frame.top) / 2 - 4;
+            const svg = frame.svg
                 .append('g')
-                .attr('transform', 'translate(' + (width / 2) + ',' + (height / 2) + ')');
+                .attr('transform', 'translate(' + (frame.width / 2) + ',' + (frame.top + (frame.height - frame.top) / 2) + ')');
 
             const valueIndex = currentData.headers.length - 1;
             const root = { name: 'root', children: [] };
@@ -1454,7 +1785,7 @@
             currentData.data.forEach(row => {
                 let node = root;
                 for (let level = 0; level < valueIndex; level++) {
-                    const name = String(row[level] == null ? '' : row[level]).trim() || '(blank)';
+                    const name = cell(row[level]);
                     let child = node.children.filter(c => c.name === name)[0];
                     if (!child) {
                         child = { name: name, children: [] };
@@ -1462,12 +1793,15 @@
                     }
                     node = child;
                 }
-                node.value = (node.value || 0) + (parseFloat(row[valueIndex]) || 0);
+                node.value = (node.value || 0) + Math.max(0, num(row[valueIndex]));
             });
 
             const hierarchy = d3.hierarchy(root)
                 .sum(d => d.value || 0)
                 .sort((a, b) => b.value - a.value);
+            if (!hierarchy.value) {
+                throw new Error('Every value is zero, so there is nothing to draw.');
+            }
 
             d3.partition().size([2 * Math.PI, radius])(hierarchy);
 
@@ -1477,7 +1811,7 @@
                 .innerRadius(d => d.y0)
                 .outerRadius(d => d.y1);
 
-            const colors = getColorPalette(Math.max(1, root.children.length), 0.9);
+            const colors = getColorPalette(Math.max(1, root.children.length), 1);
             const segments = hierarchy.descendants().filter(d => d.depth > 0);
 
             const topIndex = function(d) {
@@ -1485,72 +1819,28 @@
                 while (top.depth > 1) top = top.parent;
                 return root.children.indexOf(top.data);
             };
+            const colorOf = d => colors[Math.max(0, topIndex(d)) % colors.length];
 
-            svg.selectAll('path')
+            const paths = svg.selectAll('path')
                 .data(segments)
                 .join('path')
                 .attr('d', arc)
-                .attr('fill', d => colors[Math.max(0, topIndex(d)) % colors.length])
+                .attr('fill', colorOf)
                 .attr('fill-opacity', d => Math.max(0.55, 1 - (d.depth - 1) * 0.2))
-                .attr('stroke', '#fff');
+                .attr('stroke', frame.theme.stroke);
+            addTooltips(paths, d => d.data.name + ': ' + d.value);
 
             if (chartConfig.showLabels) {
                 svg.selectAll('text')
-                    .data(segments.filter(d => (d.x1 - d.x0) > 0.25))
+                    .data(segments.filter(d => (d.x1 - d.x0) > 0.3))
                     .join('text')
                     .attr('transform', d => 'translate(' + arc.centroid(d) + ')')
                     .attr('text-anchor', 'middle')
                     .attr('dy', '0.35em')
-                    .style('font-size', '11px')
-                    .style('fill', '#202124')
+                    .style('font-size', '10px')
+                    .style('fill', d => readableOn(colorOf(d)))
                     .text(d => d.data.name);
             }
-        }
-
-        // Chart helper functions
-        function getChartOptions(type) {
-            const baseOptions = {
-                responsive: true,
-                maintainAspectRatio: false,
-                animation: {
-                    duration: chartConfig.enableAnimations ? 1000 : 0
-                },
-                plugins: {
-                    title: {
-                        display: !!chartConfig.title,
-                        text: chartConfig.title
-                    },
-                    legend: {
-                        display: chartConfig.showLegend
-                    },
-                    tooltip: {
-                        enabled: chartConfig.showTooltips
-                    }
-                }
-            };
-
-            if (type === 'radar') {
-                baseOptions.scales = {
-                    r: {
-                        beginAtZero: true,
-                        pointLabels: {
-                            display: chartConfig.showLabels
-                        }
-                    }
-                };
-            }
-
-            if (type === 'funnel') {
-                baseOptions.indexAxis = 'y';
-                baseOptions.plugins.legend.display = false;
-                baseOptions.scales = { x: { beginAtZero: true } };
-            }
-
-            if (type === 'waterfall') {
-                baseOptions.plugins.legend.display = false;
-            }
-
-            return baseOptions;
         }
 
         // Positive/negative colours for the charts that show direction. They come
@@ -1577,7 +1867,7 @@
 
             const selectedPalette = palettes[chartConfig.color] || palettes.brand;
             const colors = [];
-            
+
             for (let i = 0; i < count; i++) {
                 const color = selectedPalette[i % selectedPalette.length];
                 if (alpha < 1) {
@@ -1590,30 +1880,26 @@
                     colors.push(color);
                 }
             }
-            
-            return count === 1 ? colors : colors;
+
+            return colors;
         }
 
-        function updatePreview() {
-            if (currentChart) {
-                // Update existing chart
-                currentChart.options.plugins.title.text = chartConfig.title;
-                currentChart.options.plugins.legend.display = chartConfig.showLegend;
-                currentChart.options.plugins.tooltip.enabled = chartConfig.showTooltips;
-                currentChart.options.animation.duration = chartConfig.enableAnimations ? 1000 : 0;
-                
-                // Update colors. Funnel and waterfall colour every bar individually
-                // (per stage, and by direction), so their colours are left alone.
-                if (selectedChartType !== 'funnel' && selectedChartType !== 'waterfall') {
-                    const newColors = getColorPalette(currentChart.data.datasets.length, 0.8);
-                    currentChart.data.datasets.forEach((dataset, index) => {
-                        dataset.backgroundColor = newColors[index] || newColors[0];
-                        dataset.borderColor = getColorPalette(1, 1)[0];
-                    });
-                }
+        // Redraws the chart on screen after a customisation changed. Every option
+        // (title, theme, palette, labels, legend, tooltips, animation) applies to
+        // every chart type this way. A keystroke in the title is debounced.
+        function updatePreview(debounce) {
+            if (!hasRendered || !currentData || !selectedChartType) return;
 
-                currentChart.update();
-            }
+            clearTimeout(previewTimer);
+            const redraw = function() {
+                const message = renderSelected();
+                if (message) {
+                    byId('exportBtn').disabled = true;
+                    showAlert('Error creating chart: ' + message, 'error');
+                }
+            };
+            if (debounce) previewTimer = setTimeout(redraw, 250);
+            else redraw();
         }
 
         function refreshPreview() {
@@ -1622,54 +1908,75 @@
             }
         }
 
+        // Draws the chart on screen onto a canvas of the chosen export size (the
+        // chart is scaled to fit, centred on the theme background) and exports it
+        // as PNG or JPEG.
         function exportChart() {
-            if (!currentChart && !document.querySelector('#d3Chart svg') && !document.querySelector('#d3Chart canvas')) {
+            if (!hasRendered) {
                 showAlert('Please generate a chart first', 'error');
                 return;
             }
 
+            const size = IMAGE_SIZES[byId('imageSize').value] || IMAGE_SIZES.medium;
+            const mime = byId('exportFormat').value === 'jpeg' ? 'image/jpeg' : 'image/png';
+            const out = document.createElement('canvas');
+            out.width = size[0];
+            out.height = size[1];
+            const ctx = out.getContext('2d');
+            ctx.fillStyle = currentTheme().bg;
+            ctx.fillRect(0, 0, out.width, out.height);
+
+            const place = function(source, sourceWidth, sourceHeight) {
+                const scale = Math.min(out.width / sourceWidth, out.height / sourceHeight);
+                const w = sourceWidth * scale;
+                const h = sourceHeight * scale;
+                ctx.drawImage(source, (out.width - w) / 2, (out.height - h) / 2, w, h);
+            };
+            const finish = function() {
+                let imageData;
+                try {
+                    imageData = out.toDataURL(mime, 0.92);
+                } catch (error) {
+                    console.error('Error exporting chart:', error);
+                    showAlert('Error exporting chart: ' + error.message, 'error');
+                    return;
+                }
+                exportToGoogleSheets(imageData);
+            };
+
             showAlert('Exporting chart...', 'info');
 
             try {
-                let imageData;
-                
-                // Get image data based on chart type
+                const wordCloudCanvas = document.querySelector('#d3Chart canvas');
+                const svg = document.querySelector('#d3Chart svg');
+
                 if (currentChart) {
                     // Chart.js charts
-                    imageData = document.getElementById('chartCanvas').toDataURL('image/png');
-                } else if (document.querySelector('#d3Chart canvas')) {
-                    // Word cloud
-                    imageData = document.querySelector('#d3Chart canvas').toDataURL('image/png');
-                } else if (document.querySelector('#d3Chart svg')) {
-                    // SVG charts - convert to canvas first
-                    const svg = document.querySelector('#d3Chart svg');
-                    const canvas = document.createElement('canvas');
-                    const ctx = canvas.getContext('2d');
-                    const data = new XMLSerializer().serializeToString(svg);
-                    const DOMURL = window.URL || window.webkitURL || window;
-                    
+                    place(currentChart.canvas, currentChart.canvas.width, currentChart.canvas.height);
+                    finish();
+                } else if (wordCloudCanvas) {
+                    place(wordCloudCanvas, wordCloudCanvas.width, wordCloudCanvas.height);
+                    finish();
+                } else if (svg) {
+                    // SVG charts are drawn at the export size from their vector form.
+                    const viewBox = svg.viewBox.baseVal;
+                    const copy = svg.cloneNode(true);
+                    copy.setAttribute('width', viewBox.width * 4);
+                    copy.setAttribute('height', viewBox.height * 4);
+                    const markup = new XMLSerializer().serializeToString(copy);
                     const img = new Image();
-                    const svgBlob = new Blob([data], {type: 'image/svg+xml;charset=utf-8'});
-                    const url = DOMURL.createObjectURL(svgBlob);
-                    
                     img.onload = function() {
-                        canvas.width = svg.clientWidth;
-                        canvas.height = svg.clientHeight;
-                        ctx.fillStyle = 'white';
-                        ctx.fillRect(0, 0, canvas.width, canvas.height);
-                        ctx.drawImage(img, 0, 0);
-                        DOMURL.revokeObjectURL(url);
-                        
-                        const imageData = canvas.toDataURL('image/png');
-                        exportToGoogleSheets(imageData);
+                        place(img, viewBox.width, viewBox.height);
+                        finish();
                     };
-                    
-                    img.src = url;
+                    img.onerror = function() {
+                        showAlert('Error exporting chart: the chart could not be converted to an image.', 'error');
+                    };
+                    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
+                } else {
+                    showAlert('Please generate a chart first', 'error');
                     return;
                 }
-
-                exportToGoogleSheets(imageData);
-                
             } catch (error) {
                 console.error('Error exporting chart:', error);
                 showAlert('Error exporting chart: ' + error.message, 'error');
@@ -1684,20 +1991,22 @@
                 options: chartConfig
             };
 
+            byId('exportBtn').disabled = true;
+
             google.script.run
                 .withSuccessHandler(function(result) {
-                    if (result.success) {
-                        showAlert('Chart exported to the "Chartify Exports" folder in Google Drive.', 'success');
-                        
-                        // Update analytics
-                        google.script.run.updateAnalytics('export_chart', selectedChartType);
+                    byId('exportBtn').disabled = false;
+                    if (result && result.success) {
+                        showAlert('Chart exported to the "Chartify Exports" folder in Google Drive' +
+                            (result.inserted ? ' and placed in the sheet beside your data.' : '. ' + (result.insertNote || '')), result.inserted ? 'success' : 'info');
                     } else {
-                        showAlert('Error exporting chart: ' + result.error, 'error');
+                        showAlert('Error exporting chart: ' + ((result && result.error) || 'unknown error'), 'error');
                     }
                 })
                 .withFailureHandler(function(error) {
+                    byId('exportBtn').disabled = false;
                     console.error('Export error:', error);
-                    showAlert('Error exporting chart', 'error');
+                    showAlert('Error exporting chart: ' + ((error && error.message) || 'unknown error'), 'error');
                 })
                 .exportChartImage(null, imageData, meta);
         }
@@ -1705,22 +2014,23 @@
         function showAlert(message, type) {
             // Remove existing alerts
             document.querySelectorAll('.alert').forEach(el => el.remove());
-            
+
             const alert = document.createElement('div');
             alert.className = `alert ${type}`;
+            alert.setAttribute('role', type === 'error' ? 'alert' : 'status');
             alert.innerHTML = `
                 <span>${getAlertIcon(type)}</span>
                 <span>${escapeHtml(message)}</span>
             `;
-            
+
             document.querySelector('.container').insertBefore(alert, document.querySelector('.container').firstChild);
-            
-            // Auto-remove after 5 seconds
+
+            // Auto-remove after 8 seconds
             setTimeout(() => {
                 if (alert.parentNode) {
                     alert.remove();
                 }
-            }, 5000);
+            }, 8000);
         }
 
         function escapeHtml(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }

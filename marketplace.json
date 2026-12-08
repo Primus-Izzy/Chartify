@@ -1,0 +1,73 @@
+{
+  "name": "Chartify",
+  "tagline": "Sankey, treemap, waterfall, funnel and more: charts Sheets does not have",
+  "shortDescription": "Draw Sankey, sunburst, treemap, word cloud, bubble, radar, waterfall and funnel charts from your data, plus bullet, waffle, box and dumbbell charts drawn as coloured cells in your sheet.",
+  "description": "Chartify adds chart types that the Google Sheets chart editor does not offer. Select a range with a header row, pick a chart type in the sidebar and see it drawn right away: Sankey, sunburst, treemap, word cloud, bubble, radar, waterfall and funnel charts. Choose a theme and a colour palette, give the chart a title, and export it as a PNG or JPEG image at the size you pick. The image is saved in a Chartify Exports folder in your Google Drive and placed in your sheet beside the data.\n\nFive more chart types are drawn directly into a sheet as coloured cells, without any image and without sending your data anywhere: funnel, bullet, waffle (100 cells), box and whisker summary and dumbbell. They are built only from the range you choose, every number on them is a value from your sheet or simple arithmetic on those values (shares, quartiles, differences), and the add-on tells you which row and column is wrong when the data does not fit the chart.\n\nSave a brand palette once (series colours, accent, gridline, text, positive and negative colours) and Chartify uses it for every chart it draws. Label colours are chosen automatically from the contrast with the cell behind them, and one click restyles the native Google Sheets charts on a sheet with the same colours.\n\nThe Chart Gallery lists the images you exported with a link to each file in Drive, and Settings keeps your default theme, tooltips, animations, export format and export size. Your spreadsheet data stays in your Google account. The sidebar only downloads chart library code (Chart.js, d3, d3-sankey and wordcloud2) from the public jsDelivr CDN.",
+  "category": "Office applications",
+  "features": [
+    "Eight sidebar charts: Sankey, sunburst, treemap, word cloud, bubble, radar, waterfall and funnel",
+    "Five charts drawn into a sheet as coloured cells: funnel, bullet, waffle, box and whisker, dumbbell",
+    "Four themes, seven colour palettes and a saved brand palette with automatic label contrast",
+    "Export as PNG or JPEG at four sizes to a Chartify Exports folder in Drive, placed beside your data",
+    "Restyle native Google Sheets charts with your brand palette",
+    "Clear messages that name the row and column when data does not fit a chart",
+    "Chart Gallery with links to exported images, and saved display settings"
+  ],
+  "howToUse": [
+    "Select a range with a header row, for example A1:C10, then open Extensions > Chartify > Open Chart Builder.",
+    "Click Use Selected Range (or type a range and click Load), then choose a chart type and click Generate Chart.",
+    "Change the theme, palette, title and labels; the chart redraws as you change them.",
+    "Click Export as Image to save a PNG or JPEG in the Chartify Exports folder of your Drive and place it in your sheet.",
+    "To draw a chart as coloured cells, use the Sheet Charts section: pick a type, type or select the data range, and click Draw into sheet.",
+    "Open Extensions > Chartify > Settings to set your defaults and save a brand palette, and Chart Gallery to open your exported images."
+  ],
+  "scopes": [
+    {
+      "scope": "https://www.googleapis.com/auth/spreadsheets.currentonly",
+      "why": "Reads the range you choose in the spreadsheet where you use Chartify, draws sheet charts on a sheet you name, places exported images in the sheet and restyles its native charts. No other spreadsheet is accessed."
+    },
+    {
+      "scope": "https://www.googleapis.com/auth/script.container.ui",
+      "why": "Shows the Chartify menu, the Chart Builder sidebar and the Gallery and Settings dialogs inside Google Sheets."
+    },
+    {
+      "scope": "https://www.googleapis.com/auth/drive.file",
+      "why": "Saves the chart images you export in a Chartify Exports folder that Chartify creates in your Google Drive. Chartify can only see files it created itself; it never reads your other Drive files."
+    }
+  ],
+  "dataUse": [
+    "Chartify reads only the range you choose and shows it in the sidebar to draw the chart in your browser.",
+    "Sheet charts are written as cell values and colours to a sheet in the same spreadsheet; nothing is copied elsewhere.",
+    "Exported chart images are saved in a Chartify Exports folder in your Google Drive and placed in your sheet.",
+    "Settings, the brand palette, a list of exported charts and simple counters are stored in the spreadsheet's document properties and are visible to its editors.",
+    "No spreadsheet data leaves Google. The sidebar downloads chart library code from the jsDelivr CDN; those requests contain no spreadsheet data. The add-on makes no calls from its own server code to outside services."
+  ],
+  "externalServices": [
+    {
+      "host": "cdn.jsdelivr.net",
+      "why": "Chart.js, d3, d3-sankey and wordcloud2 library code, pinned to exact versions, loaded by the browser for the sidebar charts (no spreadsheet data is sent)."
+    }
+  ],
+  "keywords": [
+    "charts",
+    "sankey",
+    "treemap",
+    "waterfall",
+    "funnel",
+    "word cloud",
+    "sunburst",
+    "bubble chart",
+    "radar chart",
+    "waffle chart",
+    "data visualization",
+    "google sheets"
+  ],
+  "screenshot": {
+    "open": "openChartBuilder",
+    "setup": [
+      {
+        "eval": "(function () { const sheet = SpreadsheetApp.getActiveSheet(); sheet.clear(); sheet.getRange(1, 1, 5, 2).setValues([['Example stage', 'Example count'], ['Visitors', 12000], ['Sign-ups', 2400], ['Trials', 900], ['Paid', 310]]); sheet.getRange(1, 1, 5, 2).activate(); })()"
+      }
+    ]
+  }
+}

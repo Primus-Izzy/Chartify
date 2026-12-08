@@ -179,11 +179,12 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="chartSize">Default Chart Size</label>
+                        <label for="chartSize">Default export image size</label>
                         <select id="chartSize">
-                            <option value="small">Small</option>
-                            <option value="medium">Medium</option>
-                            <option value="large">Large</option>
+                            <option value="small">Small (400x300)</option>
+                            <option value="medium">Medium (800x600)</option>
+                            <option value="large">Large (1200x900)</option>
+                            <option value="xlarge">Extra large (1600x1200)</option>
                         </select>
                     </div>
 
@@ -327,6 +328,23 @@
                 </div>
             </div>
 
+            <div class="section">
+                <div class="section-header">Restyle native Google Sheets charts</div>
+                <div class="section-content">
+                    <p class="field-hint">
+                        Applies the saved palette's series colours to the charts you built with the
+                        Google Sheets chart editor. Save the palette first.
+                    </p>
+                    <div class="form-group">
+                        <label for="restyleSheet">Sheet that holds the charts (blank for the current sheet)</label>
+                        <input type="text" id="restyleSheet" placeholder="Sheet1">
+                    </div>
+                    <div class="button-group">
+                        <button class="button secondary" id="restyleBtn" type="button" onclick="restyleCharts()">Restyle charts</button>
+                    </div>
+                </div>
+            </div>
+
             <div class="button-group">
                 <button class="button" id="saveBtn" onclick="saveSettings()">Save Settings</button>
                 <button class="button secondary" onclick="google.script.host.close()">Cancel</button>
@@ -366,7 +384,7 @@
 
         function showAlert(message, type) {
             var container = document.getElementById('alertContainer');
-            container.innerHTML = '<div class="alert ' + type + '">' + escapeHtml(message) + '</div>';
+            container.innerHTML = '<div class="alert ' + escapeHtml(type) + '" role="status">' + escapeHtml(message) + '</div>';
             setTimeout(function() { container.innerHTML = ''; }, 5000);
         }
 
@@ -384,7 +402,7 @@
                 })
                 .withFailureHandler(function(error) {
                     document.getElementById('loading').style.display = 'none';
-                    showAlert('Error loading settings: ' + error.message, 'error');
+                    showAlert('Error loading settings: ' + ((error && error.message) || 'unknown error'), 'error');
                 })
                 .getUserSettings();
         }
@@ -412,7 +430,7 @@
                 })
                 .withFailureHandler(function(error) {
                     btn.disabled = false;
-                    showAlert('Error saving settings: ' + error.message, 'error');
+                    showAlert('Error saving settings: ' + ((error && error.message) || 'unknown error'), 'error');
                 })
                 .updateUserSettings(newSettings);
         }
@@ -430,7 +448,9 @@
                     }
                     document.getElementById('paletteStarter').innerHTML = options;
                 })
-                .withFailureHandler(function() {})
+                .withFailureHandler(function(error) {
+                    showAlert('Could not load the built-in palettes: ' + ((error && error.message) || 'unknown error'), 'error');
+                })
                 .getBuiltInPalettes();
 
             google.script.run
@@ -440,7 +460,7 @@
                     if (result.warning) showAlert(result.warning, 'error');
                 })
                 .withFailureHandler(function(error) {
-                    showAlert('Could not read the saved palette: ' + error.message, 'error');
+                    showAlert('Could not read the saved palette: ' + ((error && error.message) || 'unknown error'), 'error');
                 })
                 .getBrandPalette();
         }
@@ -494,9 +514,29 @@
                 })
                 .withFailureHandler(function(error) {
                     button.disabled = false;
-                    showAlert('Could not save the palette: ' + error.message, 'error');
+                    showAlert('Could not save the palette: ' + ((error && error.message) || 'unknown error'), 'error');
                 })
                 .saveBrandPalette(readPaletteForm());
+        }
+
+        function restyleCharts() {
+            var button = document.getElementById('restyleBtn');
+            button.disabled = true;
+
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    button.disabled = false;
+                    if (result && result.success) {
+                        showAlert(result.message, 'success');
+                    } else {
+                        showAlert((result && result.error) || 'The charts could not be restyled.', 'error');
+                    }
+                })
+                .withFailureHandler(function(error) {
+                    button.disabled = false;
+                    showAlert('Could not restyle the charts: ' + ((error && error.message) || 'unknown error'), 'error');
+                })
+                .applyBrandPaletteToSheetCharts(document.getElementById('restyleSheet').value);
         }
 
         /* Preview only — the server validates and recomputes these when it draws. */

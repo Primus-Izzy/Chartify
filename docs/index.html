@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chartify: Sankey, treemap, waterfall, funnel and more: charts Sheets does not have</title>
+<meta name="description" content="Draw Sankey, sunburst, treemap, word cloud, bubble, radar, waterfall and funnel charts from your data, plus bullet, waffle, box and dumbbell charts drawn as coloured cells in your sheet.">
+<link rel="icon" href="assets/icon-128.png">
+<style>:root{--accent:hsl(105 65% 34%);--bg:#ffffff;--fg:#1d2330;--muted:#5b6475;--card:#f5f7fa;--line:#e3e7ee;--code:#eef1f6}
+@media (prefers-color-scheme:dark){:root{--bg:#11141a;--fg:#e8ebf1;--muted:#a3abba;--card:#1a1f28;--line:#2a313d;--code:#232a35}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif}
+a{color:var(--accent)}@media (prefers-color-scheme:dark){a{color:color-mix(in srgb,var(--accent) 55%,#fff)}}
+.wrap{max-width:960px;margin:0 auto;padding:0 20px}
+header.top{border-bottom:1px solid var(--line)}header.top .wrap{display:flex;align-items:center;gap:12px;height:60px}
+header.top a.home{display:flex;align-items:center;gap:10px;color:var(--fg);text-decoration:none;font-weight:600}
+header.top nav{margin-left:auto;display:flex;gap:18px;font-size:15px}header.top nav a{color:var(--muted);text-decoration:none}
+.hero{display:grid;grid-template-columns:1fr;gap:28px;padding:48px 0 24px}
+@media(min-width:820px){.hero{grid-template-columns:1.05fr .95fr;align-items:center}}
+.hero h1{font-size:clamp(30px,5vw,44px);line-height:1.15;margin:12px 0}.hero p.lead{font-size:19px;color:var(--muted);margin:0 0 22px}
+.btns{display:flex;flex-wrap:wrap;gap:10px}.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--fg);background:var(--card)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}.btn[aria-disabled=true]{opacity:.7;cursor:default}
+.shot{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}.shot img{display:block;width:100%;height:auto}
+section{padding:28px 0;border-top:1px solid var(--line)}section h2{font-size:24px;margin:0 0 14px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+ol.steps{padding-left:22px}ol.steps li{margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:top}
+code{background:var(--code);padding:2px 6px;border-radius:6px;font-size:.85em;overflow-wrap:anywhere}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;padding:26px 0 40px}
+.legal h1{font-size:34px;margin:36px 0 6px}.legal h2{font-size:21px;margin-top:30px}.legal p.meta{color:var(--muted)}
+.cat{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));padding:8px 0 40px}
+.cat a.item{display:flex;gap:14px;align-items:flex-start;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);text-decoration:none}
+.cat a.item:hover{border-color:var(--accent)}.cat .item p{margin:4px 0 0;color:var(--muted);font-size:14px;line-height:1.45}
+.chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--code);color:var(--muted)}</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+<a class="home" href="./"><img src="assets/icon-128.png" width="32" height="32" alt="">Chartify</a>
+<nav><a href="./#features">Features</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/Primus-Izzy/Chartify">GitHub</a></nav>
+</div></header>
+<main class="wrap">
+<div class="hero">
+  <div>
+    <img src="assets/icon-128.png" width="72" height="72" alt="">
+    <h1>Chartify</h1>
+    <p class="lead">Sankey, treemap, waterfall, funnel and more: charts Sheets does not have</p>
+    <div class="btns"><span class="btn primary" aria-disabled="true">Google Workspace Marketplace: coming soon</span><a class="btn" href="https://github.com/Primus-Izzy/Chartify">View source on GitHub</a></div>
+  </div>
+  <div class="shot"><img src="assets/screenshot-1.png" width="1280" height="800" alt="Chartify sidebar in a spreadsheet"></div>
+</div>
+<section><p>Chartify adds chart types that the Google Sheets chart editor does not offer. Select a range with a header row, pick a chart type in the sidebar and see it drawn right away: Sankey, sunburst, treemap, word cloud, bubble, radar, waterfall and funnel charts. Choose a theme and a colour palette, give the chart a title, and export it as a PNG or JPEG image at the size you pick. The image is saved in a Chartify Exports folder in your Google Drive and placed in your sheet beside the data.</p><p>Five more chart types are drawn directly into a sheet as coloured cells, without any image and without sending your data anywhere: funnel, bullet, waffle (100 cells), box and whisker summary and dumbbell. They are built only from the range you choose, every number on them is a value from your sheet or simple arithmetic on those values (shares, quartiles, differences), and the add-on tells you which row and column is wrong when the data does not fit the chart.</p><p>Save a brand palette once (series colours, accent, gridline, text, positive and negative colours) and Chartify uses it for every chart it draws. Label colours are chosen automatically from the contrast with the cell behind them, and one click restyles the native Google Sheets charts on a sheet with the same colours.</p><p>The Chart Gallery lists the images you exported with a link to each file in Drive, and Settings keeps your default theme, tooltips, animations, export format and export size. Your spreadsheet data stays in your Google account. The sidebar only downloads chart library code (Chart.js, d3, d3-sankey and wordcloud2) from the public jsDelivr CDN.</p></section>
+<section id="features"><h2>Features</h2><div class="grid"><div class="card">Eight sidebar charts: Sankey, sunburst, treemap, word cloud, bubble, radar, waterfall and funnel</div><div class="card">Five charts drawn into a sheet as coloured cells: funnel, bullet, waffle, box and whisker, dumbbell</div><div class="card">Four themes, seven colour palettes and a saved brand palette with automatic label contrast</div><div class="card">Export as PNG or JPEG at four sizes to a Chartify Exports folder in Drive, placed beside your data</div><div class="card">Restyle native Google Sheets charts with your brand palette</div><div class="card">Clear messages that name the row and column when data does not fit a chart</div><div class="card">Chart Gallery with links to exported images, and saved display settings</div></div></section>
+<section id="how"><h2>How to use</h2><ol class="steps"><li>Select a range with a header row, for example A1:C10, then open Extensions &gt; Chartify &gt; Open Chart Builder.</li><li>Click Use Selected Range (or type a range and click Load), then choose a chart type and click Generate Chart.</li><li>Change the theme, palette, title and labels; the chart redraws as you change them.</li><li>Click Export as Image to save a PNG or JPEG in the Chartify Exports folder of your Drive and place it in your sheet.</li><li>To draw a chart as coloured cells, use the Sheet Charts section: pick a type, type or select the data range, and click Draw into sheet.</li><li>Open Extensions &gt; Chartify &gt; Settings to set your defaults and save a brand palette, and Chart Gallery to open your exported images.</li></ol></section>
+<section id="install"><h2>Install</h2>
+<p>Chartify is being reviewed for the Google Workspace Marketplace. Until then you can install it from source: the <a href="https://github.com/Primus-Izzy/Chartify#install">README</a> explains how, with or without developer tools.</p></section>
+<section id="permissions"><h2>Permissions</h2>
+<table><thead><tr><th>Google shows</th><th>Why Chartify needs it</th></tr></thead><tbody>
+<tr><td>View and manage the spreadsheet you use the add-on in<br><code>https:/<wbr>/<wbr>www.<wbr>googleapis.<wbr>com/<wbr>auth/<wbr>spreadsheets.<wbr>currentonly</code></td><td>Reads the range you choose in the spreadsheet where you use Chartify, draws sheet charts on a sheet you name, places exported images in the sheet and restyles its native charts. No other spreadsheet is accessed.</td></tr>
+<tr><td>Display and run third-party web content in prompts and sidebars inside Google applications<br><code>https:/<wbr>/<wbr>www.<wbr>googleapis.<wbr>com/<wbr>auth/<wbr>script.<wbr>container.<wbr>ui</code></td><td>Shows the Chartify menu, the Chart Builder sidebar and the Gallery and Settings dialogs inside Google Sheets.</td></tr>
+<tr><td>See, edit, create, and delete only the specific Google Drive files the add-on uses<br><code>https:/<wbr>/<wbr>www.<wbr>googleapis.<wbr>com/<wbr>auth/<wbr>drive.<wbr>file</code></td><td>Saves the chart images you export in a Chartify Exports folder that Chartify creates in your Google Drive. Chartify can only see files it created itself; it never reads your other Drive files.</td></tr>
+</tbody></table>
+<p>Read the <a href="privacy.html">privacy policy</a> for what happens to your data.</p></section>
+<section id="support"><h2>Support</h2><p>Questions, bugs and feature requests: <a href="https://github.com/Primus-Izzy/Chartify/issues">open an issue on GitHub</a>. Contributions are welcome.</p></section>
+</main>
+<footer><div class="wrap">
+Chartify is open source under the MIT License. Not affiliated with or endorsed by Google. Google Sheets and Google Workspace are trademarks of Google LLC.
+<br><a href="https://primus-izzy.github.io/">All add-ons</a> · <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of service</a> · <a href="https://github.com/Primus-Izzy/Chartify/issues">Support</a>
+</div></footer>
+</body>
+</html>

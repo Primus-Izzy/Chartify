@@ -1,123 +1,141 @@
 # Chartify
 
-**Author:** [Isreal Oyarinde](https://github.com/Primus-Izzy)
+Chart types Google Sheets has no native editor for: draw them from your data in the sidebar, or
+as coloured cells directly in a sheet.
 
-Chart types Google Sheets has no native editor for, built two ways: drawn directly
-into the spreadsheet as coloured cells, or rendered in the sidebar and exported as
-a PNG. Everything is computed from the values in the user's own sheet.
+**Author:** [Isreal Oyarinde](https://github.com/Primus-Izzy) ·
+Repository: https://github.com/Primus-Izzy/Chartify ·
+Website: https://primus-izzy.github.io/Chartify/
 
-## 1. What is in the add-on today
+## Features
 
-### Menu (`Chartify`)
+- **Sidebar charts** drawn in your browser from the selected range (first row = headers):
+  Sankey, sunburst, treemap, word cloud, bubble, radar, waterfall and funnel.
+  - Choose a theme (Modern, Classic, Dark, Minimal), a colour palette (your saved brand palette or
+    one of six built-in ones), a title, and whether to show the legend, tooltips, labels and
+    animations. Changing an option redraws the chart on screen.
+  - Data is checked before drawing: the wrong number of columns, text where a number is needed or
+    a negative value where it is not allowed is reported with the row and column. Text is never
+    silently read as zero.
+  - **Export as image**: PNG or JPEG at Small (400x300), Medium (800x600), Large (1200x900) or
+    Extra Large (1600x1200). The image is saved in a **Chartify Exports** folder in your Google
+    Drive and placed in the sheet two columns to the right of your data. The chart is scaled to
+    fit the size, so a larger size is not sharper for the bar and bubble charts (they are drawn
+    at screen size); the Sankey, sunburst and treemap charts are drawn as vectors and stay sharp.
+  - **Use Sample Data** previews a chart type with example numbers. Sample data is labelled
+    "Sample data" on the chart and is never written to your sheet.
+- **Sheet charts**, drawn into a sheet as coloured cells (not as an image) and built only from
+  the range you choose: funnel, bullet, waffle (100 cells), box and whisker summary and
+  dumbbell. Every number on them is a value from your sheet or simple arithmetic on those values
+  (shares, quartiles, differences). A chart is drawn on a sheet you name (default "Chartify
+  Chart"); drawing over an existing sheet asks first and never overwrites the data sheet.
+- **Brand palette**: series colours, accent, gridline, text, positive and negative colours, saved
+  per spreadsheet. Label colours are computed from the contrast with the cell behind them. The
+  palette also **restyles the native Google Sheets charts** on a sheet.
+- **Chart Gallery**: the images you exported, newest first, with a link to each file in Drive,
+  plus counters for sheet charts drawn and images exported.
+- **Settings**: default theme, tooltips, animations, export format and export size, and the brand
+  palette editor.
 
-| Item | Function | What it does |
-| --- | --- | --- |
-| Open Chart Builder | `openChartBuilder` | Opens `Sidebar.html` |
-| Chart Gallery | `openChartGallery` | Opens `Gallery.html` — saved chart configurations and counters |
-| Export Chart | `exportCurrentChart` | Points the user at the sidebar's Export button |
-| Settings | `openSettings` | Opens `Settings.html` — display settings and the brand palette editor |
-| About | `showAbout` | Version and author |
+## Install
 
-### Sheet charts, drawn as cells
+**Google Workspace Marketplace:** coming soon.
 
-Apps Script cannot turn a drawing into an image without an outside service, and
-Chartify does not send anyone's data to one. These chart types are therefore drawn
-**as spreadsheet cells on a generated sheet**: sized rows and columns, cell
-background colours, a merged title band and value labels written into the cells.
-They are cell-rendered charts, not inserted images. Every chart is written with
-batched `setValues` / `setBackgrounds` / `setFontColors` / `setFontWeights` /
-`setNumberFormats` calls over the whole block, plus `setColumnWidths` and
-`setRowHeights`.
+### Try it from source
 
-Server entry points: `getCellChartTypes()` lists the types and the data shape each
-needs (the sidebar shows that shape next to the picker); `buildCellChart(request)`
-draws one.
+**a) Without any tools**
 
-| Type | Data shape it needs | What gets drawn |
-| --- | --- | --- |
-| **Funnel** | 2 columns: stage name, stage value. One row per stage, in order. | One centred band per stage, width proportional to the largest stage, across a 40-cell track. Share of the first stage and share of the stage above are computed from the user's values. |
-| **Bullet** | 4+ columns: label, actual, target, then one or more qualitative band limits in ascending order. | A shaded qualitative range, the actual drawn along it, the target as one dark cell. The bar takes the palette's positive colour when the actual reaches the target and the negative colour when it does not. Each measure is scaled by its own highest band limit. |
-| **Waffle (100 cells)** | 2 columns: category, value (zero or more). Up to 10 categories. | A 10x10 block where every cell is one per cent of the total. Cells are handed out by largest remainder, so they always add to exactly 100. Legend gives value, share and cell count per category. |
-| **Box and whisker summary** | One column per series, at least 5 numbers each. Blank cells are skipped, so columns may be uneven. | Minimum, lower quartile, median, upper quartile and maximum per series on a shared scale, with the numbers written beside the drawing. Quartiles are interpolated between the sorted values. |
-| **Dumbbell** | 3 columns: label, first value, second value. | The two values as marker cells joined by a connector on one shared scale, with the change coloured by direction. |
+1. Create a Google Sheets spreadsheet and open **Extensions > Apps Script**.
+2. In **Project Settings**, tick **Show "appsscript.json" manifest file in editor**.
+3. For each file in [`src/`](src/), create a file with the same name in the editor and paste its
+   contents: `Code.gs` (script file), `Sidebar.html`, `Gallery.html`, `Settings.html` (HTML files)
+   and replace `appsscript.json`.
+4. Save, reload the spreadsheet and open **Extensions > Chartify** (the first run asks you to
+   authorize the add-on).
 
-Rules that hold for all of them:
+**b) With [clasp](https://github.com/google/clasp)** (turn on the Apps Script API at
+https://script.google.com/home/usersettings first)
 
-* The chart is built only from the range the user picked (typed A1 notation, or the
-  current selection when the box is left blank). A range that is empty, the wrong
-  width, or holds text where a number is needed is refused with a message naming
-  the row and column at fault. Nothing is drawn in that case.
-* Every number on the chart is either a value from the sheet or arithmetic over
-  those values — shares, cumulative counts, quartiles, a subtraction. There are no
-  placeholder series and no filler categories.
-* Number formats for the labels are chosen by the user (`General` by default, so
-  the source cells' own formatting is what shows). No currency symbol, decimal mark
-  or grouping separator is assumed anywhere in the code.
-* Drawing onto a sheet that already holds anything is destructive, so it is guarded
-  by a YES/NO confirmation naming the sheet and the rows and columns that will be
-  cleared (`confirmDestructiveSetup_`). Answering NO leaves the sheet untouched.
-* The chart sheet may not be the sheet the data came from.
+```bash
+npm install
+npm run deploy -- login
+npm run deploy -- setup
+npm run deploy -- push
+```
 
-### Brand palette
+Then, in the Apps Script editor (`npm run deploy -- open`), choose **Deploy > Test deployments >
+Install** and open the test spreadsheet.
 
-Stored per document in document properties, edited in **Settings**.
+## Usage
 
-| Slot | Used for |
-| --- | --- |
-| `series` (2–6 ordered hex colours) | Stage, category and series colours |
-| `accent` | Title band and header row |
-| `neutral` | Track background, whiskers, band shades (tinted towards white) |
-| `text` | Label text, and the target marker on a bullet chart |
-| `positive` / `negative` | Direction: bullet bars against target, waterfall bars, dumbbell change |
+1. Put your data in a sheet with a header row, for example *Stage* and *Count*, and select it.
+2. Open **Extensions > Chartify > Open Chart Builder**. The selected range is read when the
+   sidebar opens; click **Use Selected Range** to read it again, or type a range such as
+   `A1:C10` or `Sales!A1:C10` and click **Load**.
+3. Pick a chart type and click **Generate Chart**. The data shape each type needs:
 
-* Hex input is validated strictly on the server (`#rgb` or `#rrggbb`, with or
-  without the `#`); anything else is rejected naming the slot that caused it.
-* Three built-in palettes ship as **starting points** — load one into the editor
-  and edit it into the real brand colours.
-* **Contrast is computed, not guessed.** For every label Chartify writes on a
-  coloured cell it compares the WCAG contrast ratio of the palette's text colour
-  and of white against that cell's background, and uses whichever wins
-  (`relativeLuminance_`, `contrastRatio_`, `labelColorOn_`). Dark cells therefore
-  get light labels. The Settings preview shows the same computation for each
-  colour in the palette.
-* The palette colours the cell-rendered sheet charts, the charts rendered in the
-  sidebar (the "Brand" swatch in Customization, selected by default), and through
-  `applyBrandPaletteToSheetCharts(sheetName)` the native Google Sheets charts
-  already embedded on a sheet, via `setOption('colors', [...])`.
+   | Chart | Columns |
+   |---|---|
+   | Sankey | Source, Target, Value (3 columns) |
+   | Sunburst | One or more level columns, then Value |
+   | Treemap | Category, Value |
+   | Word Cloud | Word, Frequency |
+   | Bubble | X, Y, Size, Category |
+   | Radar | Series name, then one column per axis |
+   | Waterfall | Stage, Change (a final Total bar is added) |
+   | Funnel | Stage, Count |
 
-Server entry points: `getBrandPalette()`, `getBuiltInPalettes()`,
-`saveBrandPalette(palette)`, `applyBrandPaletteToSheetCharts(sheetName)`.
+4. Change the theme, palette, title and labels under **Customization**; click **Export as Image**
+   to save a PNG or JPEG.
+5. For a chart drawn as cells, use **Sheet Charts**: pick a type (the data shape is shown), type
+   a range or leave it blank to use your selection, choose the sheet to draw on and a number
+   format for the labels, and click **Draw into sheet**.
+6. **Extensions > Chartify > Settings** saves your defaults and brand palette, and restyles native
+   charts. **Chart Gallery** lists exported images. **Export Chart** opens the Chart Builder,
+   where the export button is.
 
-### Sidebar charts and image export
+## Permissions
 
-The sidebar renders a chart in the browser from the selected range and can export
-it. Rendered types: sankey, sunburst, treemap, word cloud, bubble, radar,
-waterfall, funnel. Chart.js, D3, d3-sankey and wordcloud2 are loaded from public
-CDNs by the sidebar page; that fetch is for library code only — the spreadsheet
-data stays between the sheet and the browser.
+| Scope | Why |
+|---|---|
+| `https://www.googleapis.com/auth/spreadsheets.currentonly` | Read the range you choose in the spreadsheet where you use Chartify, draw sheet charts, place exported images and restyle its native charts. No other spreadsheet is accessed. |
+| `https://www.googleapis.com/auth/script.container.ui` | Show the Chartify menu, sidebar and dialogs inside Google Sheets. |
+| `https://www.googleapis.com/auth/drive.file` | Save exported images in a **Chartify Exports** folder that Chartify creates. Chartify can only see files it created itself, never your other Drive files. |
 
-Export (`exportChartImage`) takes the PNG the sidebar produced, writes it to a
-Drive folder named **Chartify Exports** (created on first use, not the Drive root)
-and inserts it into the active sheet. No prior "save chart" step is needed: when
-the rendered chart has no stored configuration, one is recorded for it.
+## Privacy
 
-`Gallery.html` lists the saved chart configurations and the create/export counters
-kept by `updateAnalytics`.
+Your spreadsheet data stays in your Google account: it is processed by Google Apps Script and in
+your browser. Settings, the brand palette, the list of exported charts and counters are stored in
+the spreadsheet's document properties, so they are visible to its editors and deleted with the
+spreadsheet. Exported images are files in your Google Drive.
 
-## 2. Technical notes
+The sidebar loads Chart.js 4.2.1, d3 7.9.0, d3-sankey 0.12.3 and wordcloud2 1.2.2 (library code
+only) from `cdn.jsdelivr.net`; your browser requests those files and no spreadsheet data is part
+of the requests. If the CDN cannot be reached, the sidebar charts show a message and the sheet
+charts (which need no library) keep working. The add-on's server code makes no external network
+calls.
 
-* **Runtime:** Apps Script V8, container-bound to a spreadsheet.
-* **Storage:** document properties only — chart configurations, display settings,
-  counters, and the brand palette. Nothing leaves the document.
-* **Scopes** (`appsscript.json`): `spreadsheets.currentonly` for the sheet,
-  `script.container.ui` for the sidebar and dialogs, and `drive` for the exported
-  PNG. The cell-rendered charts and the palette add no scope of their own.
-* **Sample data:** `getSampleData(chartType)` exists for the sidebar's "Use Sample
-  Data" button and is labelled as sample data in the UI. Server code never calls
-  it, and it is never written to a sheet.
+## Development
 
-## 3. Ideas not yet built
+```bash
+npm install
+npm test          # static checks, runtime smoke tests and unit tests (node:test)
+npm run test:ui   # renders the sidebar and dialogs in headless Chromium (needs: npx playwright install chromium)
+npm run check     # readable static-check report
+```
 
-* Dashboards combining several charts on one generated sheet.
-* More cell-rendered types (marimekko, calendar heat map, slope chart).
-* Re-drawing a sheet chart in place when its source data changes.
+- `src/`: the add-on (Apps Script server code, the sidebar, Gallery and Settings pages, manifest)
+- `test/`: static, smoke and unit tests (`chartify.test.mjs`)
+- `test-ui/`: browser tests, including `chartify-flows.test.mjs` with the real chart libraries
+- `tools/`: the mock Apps Script runtime and checkers (synced from the shared tooling)
+- `specs/`: the original design notes
+
+See [TESTING.md](TESTING.md) for the test report and a manual checklist for real Google Sheets.
+
+## Contributing
+
+Issues and pull requests are welcome on GitHub: https://github.com/Primus-Izzy/Chartify
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -1,19 +1,30 @@
 /**
  * Chartify - Advanced Interactive Charts for Google Sheets
  * Author: Isreal Oyarinde
- * 
+ *
  * A Google Sheets add-on that provides advanced, interactive charts
  * not available in the native chart editor.
  */
 
 // Global constants
-const CHARTIFY_VERSION = '1.0.0';
+const CHARTIFY_VERSION = '1.1.0';
 const DEFAULT_THEME = 'modern';
 
+// Chart types the sidebar renders in the browser (the cell-drawn types are listed
+// by getCellChartTypes below).
+const CHARTIFY_CHART_TYPES = ['sankey', 'sunburst', 'treemap', 'wordcloud', 'bubble', 'radar', 'waterfall', 'funnel'];
+const CHARTIFY_THEMES = ['modern', 'classic', 'dark', 'minimal'];
+const CHARTIFY_IMAGE_SIZES = ['small', 'medium', 'large', 'xlarge'];
+const CHARTIFY_EXPORT_FORMATS = ['png', 'jpeg'];
+const CHARTIFY_MAX_DATA_ROWS = 5000;
+const CHARTIFY_MAX_SAVED_CHARTS = 50;
+const CHARTIFY_MAX_IMAGE_CHARS = 14000000;
+
 /**
- * Creates the menu when the spreadsheet is opened
+ * Creates the menu when the spreadsheet is opened.
+ * Runs in AuthMode.NONE right after installation, so it only builds the menu.
  */
-function onOpen() {
+function onOpen(e) {
   try {
     const ui = SpreadsheetApp.getUi();
     ui.createAddonMenu()
@@ -31,13 +42,12 @@ function onOpen() {
 }
 
 /**
- * Opens the main chart builder sidebar
+ * Opens the main chart builder sidebar (Apps Script sidebars are always 300 px wide)
  */
 function openChartBuilder() {
   try {
     const html = HtmlService.createHtmlOutputFromFile('Sidebar')
-      .setTitle('Chartify - Chart Builder')
-      .setWidth(400);
+      .setTitle('Chartify - Chart Builder');
     SpreadsheetApp.getUi().showSidebar(html);
   } catch (error) {
     console.error('Error opening chart builder:', error);
@@ -68,8 +78,8 @@ function openSettings() {
   try {
     const html = HtmlService.createHtmlOutputFromFile('Settings')
       .setTitle('Chartify Settings')
-      .setWidth(500)
-      .setHeight(400);
+      .setWidth(520)
+      .setHeight(640);
     SpreadsheetApp.getUi().showModalDialog(html, 'Settings');
   } catch (error) {
     console.error('Error opening settings:', error);
@@ -78,45 +88,100 @@ function openSettings() {
 }
 
 /**
+ * Runs fn while holding the document lock, so two people using the add-on in the
+ * same spreadsheet cannot overwrite each other's saved list or counters.
+ */
+function withDocumentLock_(fn) {
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(10000);
+  try {
+    return fn();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** The spreadsheet's own time zone, which is what the user sees in the sheet. */
+function spreadsheetTimeZone_() {
+  return SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Etc/UTC';
+}
+
+/** Formats an ISO timestamp in the spreadsheet's time zone; '' when it is not a date. */
+function formatTimestamp_(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (isNaN(date.getTime())) return '';
+  return Utilities.formatDate(date, spreadsheetTimeZone_(), 'yyyy-MM-dd HH:mm');
+}
+
+/**
+ * Turns one cell value into something google.script.run can deliver. A Date
+ * would arrive in the sidebar as null, so dates become text in the
+ * spreadsheet's time zone (date only when there is no time of day).
+ */
+function plainValue_(value, timeZone) {
+  if (Object.prototype.toString.call(value) === '[object Date]') {
+    if (isNaN(value.getTime())) return '';
+    const withTime = Utilities.formatDate(value, timeZone, 'yyyy-MM-dd HH:mm:ss');
+    return withTime.slice(11) === '00:00:00' ? withTime.slice(0, 10) : withTime.slice(0, 16);
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  return value === null || value === undefined ? '' : String(value);
+}
+
+/**
+ * Reads a range into plain headers and rows for the sidebar. The first row is
+ * the header row.
+ */
+function readChartData_(range, label) {
+  const values = range.getValues();
+  const numRows = values.length;
+  const numCols = values[0].length;
+
+  if (numRows < 2 || numCols < 2) {
+    throw new Error('Please select at least 2 rows and 2 columns of data (a header row plus data).');
+  }
+  if (numRows - 1 > CHARTIFY_MAX_DATA_ROWS) {
+    throw new Error('That range has ' + (numRows - 1) + ' data rows. Chartify charts at most ' +
+      CHARTIFY_MAX_DATA_ROWS + ' rows at a time; select a smaller range.');
+  }
+
+  const timeZone = spreadsheetTimeZone_();
+  const plain = values.map(function (row) {
+    return row.map(function (cell) { return plainValue_(cell, timeZone); });
+  });
+
+  const firstColumn = range.getColumn();
+  const headers = plain[0].map(function (cell, index) {
+    const text = String(cell).trim();
+    return text || 'Column ' + columnLetter_(firstColumn + index);
+  });
+
+  return {
+    success: true,
+    headers: headers,
+    data: plain.slice(1),
+    rangeInfo: {
+      sheet: range.getSheet().getName(),
+      range: label,
+      numRows: numRows,
+      numCols: numCols
+    }
+  };
+}
+
+/**
  * Gets data from the selected range for chart creation
  */
 function getSelectedData() {
   try {
-    const sheet = SpreadsheetApp.getActiveSheet();
-    const range = sheet.getActiveRange();
-    
+    const range = SpreadsheetApp.getActiveRange();
+
     if (!range) {
       throw new Error('No data selected. Please select a range of data first.');
     }
-    
-    const values = range.getValues();
-    const numRows = values.length;
-    const numCols = values[0].length;
-    
-    if (numRows < 2 || numCols < 2) {
-      throw new Error('Please select at least 2 rows and 2 columns of data.');
-    }
-    
-    // Process the data
-    const headers = values[0];
-    const data = values.slice(1);
-    
-    // Get range information
-    const rangeInfo = {
-      sheet: sheet.getName(),
-      range: range.getA1Notation(),
-      numRows: numRows,
-      numCols: numCols
-    };
-    
-    return {
-      success: true,
-      headers: headers,
-      data: data,
-      rangeInfo: rangeInfo,
-      rawValues: values
-    };
-    
+
+    return readChartData_(range, range.getA1Notation());
   } catch (error) {
     console.error('Error getting selected data:', error);
     return {
@@ -127,33 +192,19 @@ function getSelectedData() {
 }
 
 /**
- * Gets data from a specific range notation
+ * Gets data from a specific range notation, such as A1:D10 or Data!A1:D10
  */
 function getDataFromRange(rangeNotation) {
   try {
-    const sheet = SpreadsheetApp.getActiveSheet();
-    const range = sheet.getRange(rangeNotation);
-    const values = range.getValues();
-    
-    if (values.length === 0) {
-      throw new Error('No data found in the specified range.');
+    const source = resolveSourceRange_(rangeNotation);
+    if (!source.success) {
+      return source;
     }
-    
-    const headers = values[0];
-    const data = values.slice(1);
-    
-    return {
-      success: true,
-      headers: headers,
-      data: data,
-      rangeInfo: {
-        sheet: sheet.getName(),
-        range: rangeNotation,
-        numRows: values.length,
-        numCols: values[0].length
-      }
-    };
-    
+    if (!String(rangeNotation == null ? '' : rangeNotation).trim()) {
+      return { success: false, error: 'Please enter a valid range (e.g., A1:D10).' };
+    }
+
+    return readChartData_(source.range, source.range.getA1Notation());
   } catch (error) {
     console.error('Error getting data from range:', error);
     return {
@@ -164,48 +215,51 @@ function getDataFromRange(rangeNotation) {
 }
 
 /**
+ * Keeps only the chart options Chartify understands, so a saved configuration
+ * stays small and cannot carry arbitrary client data.
+ */
+function sanitizeChartOptions_(options) {
+  const input = options && typeof options === 'object' ? options : {};
+  const out = {};
+  out.theme = CHARTIFY_THEMES.indexOf(input.theme) >= 0 ? input.theme : DEFAULT_THEME;
+  out.color = String(input.color == null ? 'brand' : input.color).slice(0, 20);
+  out.title = String(input.title == null ? '' : input.title).slice(0, 120);
+  ['showLegend', 'showTooltips', 'enableAnimations', 'showLabels'].forEach(function (key) {
+    out[key] = input[key] !== false;
+  });
+  return out;
+}
+
+/**
  * Creates a chart configuration
  */
 function createChartConfig(chartType, chartOptions) {
   try {
-    // Validate chart type
-    const supportedCharts = [
-      'sankey', 'likert', 'marimekko', 'sunburst', 
-      'wordcloud', 'treemap', 'timeline', 'gantt',
-      'waterfall', 'funnel', 'radar', 'bubble'
-    ];
-    
-    if (!supportedCharts.includes(chartType)) {
+    if (CHARTIFY_CHART_TYPES.indexOf(chartType) < 0) {
       throw new Error(`Unsupported chart type: ${chartType}`);
     }
-    
-    // Get current timestamp
-    const timestamp = new Date().getTime();
-    const chartId = `chart_${timestamp}`;
-    
-    // Guard first, then read: chartOptions is optional, so reading .theme off the
-    // raw argument threw whenever createChartConfig(type) was called with no options.
-    const options = chartOptions || {};
 
-    // Create chart configuration
+    // Guard first, then read: chartOptions is optional.
+    const options = sanitizeChartOptions_(chartOptions);
+    const chartId = 'chart_' + Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+
     const config = {
       id: chartId,
       type: chartType,
       options: options,
-      theme: options.theme || DEFAULT_THEME,
+      theme: options.theme,
       created: new Date().toISOString(),
       version: CHARTIFY_VERSION
     };
-    
-    // Save chart configuration
+
     saveChartConfig(chartId, config);
-    
+
     return {
       success: true,
       chartId: chartId,
       config: config
     };
-    
+
   } catch (error) {
     console.error('Error creating chart config:', error);
     return {
@@ -216,32 +270,37 @@ function createChartConfig(chartType, chartOptions) {
 }
 
 /**
- * Saves chart configuration to PropertiesService
+ * Saves chart configuration to PropertiesService. The list keeps the newest
+ * CHARTIFY_MAX_SAVED_CHARTS entries: document properties have a size limit, and
+ * the oldest configurations are dropped to stay within it.
  */
 function saveChartConfig(chartId, config) {
   try {
-    const properties = PropertiesService.getDocumentProperties();
-    properties.setProperty(`chartify_config_${chartId}`, JSON.stringify(config));
-    
-    // Update chart list
-    const chartListKey = 'chartify_chart_list';
-    let chartList = [];
-    
-    try {
-      const existingList = properties.getProperty(chartListKey);
-      if (existingList) {
-        chartList = JSON.parse(existingList);
+    withDocumentLock_(function () {
+      const properties = PropertiesService.getDocumentProperties();
+      properties.setProperty(`chartify_config_${chartId}`, JSON.stringify(config));
+
+      const chartListKey = 'chartify_chart_list';
+      let chartList = [];
+
+      try {
+        const existingList = properties.getProperty(chartListKey);
+        if (existingList) {
+          chartList = JSON.parse(existingList);
+        }
+      } catch (e) {
+        console.warn('Could not parse existing chart list, creating new one');
       }
-    } catch (e) {
-      console.warn('Could not parse existing chart list, creating new one');
-    }
-    
-    // Add new chart to list if not already present
-    if (!chartList.includes(chartId)) {
-      chartList.push(chartId);
+
+      if (chartList.indexOf(chartId) < 0) {
+        chartList.push(chartId);
+      }
+      while (chartList.length > CHARTIFY_MAX_SAVED_CHARTS) {
+        properties.deleteProperty(`chartify_config_${chartList.shift()}`);
+      }
       properties.setProperty(chartListKey, JSON.stringify(chartList));
-    }
-    
+    });
+
     return true;
   } catch (error) {
     console.error('Error saving chart config:', error);
@@ -256,11 +315,11 @@ function getChartConfig(chartId) {
   try {
     const properties = PropertiesService.getDocumentProperties();
     const configStr = properties.getProperty(`chartify_config_${chartId}`);
-    
+
     if (!configStr) {
       throw new Error(`Chart configuration not found for ID: ${chartId}`);
     }
-    
+
     return JSON.parse(configStr);
   } catch (error) {
     console.error('Error getting chart config:', error);
@@ -268,22 +327,28 @@ function getChartConfig(chartId) {
   }
 }
 
+/** Only Google Drive links are handed to the gallery as clickable links. */
+function safeDriveUrl_(url) {
+  const text = String(url == null ? '' : url);
+  return /^https:\/\/(drive|docs)\.google\.com\//.test(text) ? text : '';
+}
+
 /**
- * Gets all saved charts
+ * Gets all saved charts: the charts exported from the sidebar, newest first.
  */
 function getAllCharts() {
   try {
     const properties = PropertiesService.getDocumentProperties();
     const chartListKey = 'chartify_chart_list';
     const chartListStr = properties.getProperty(chartListKey);
-    
+
     if (!chartListStr) {
       return [];
     }
-    
+
     const chartList = JSON.parse(chartListStr);
     const charts = [];
-    
+
     for (const chartId of chartList) {
       const config = getChartConfig(chartId);
       if (config) {
@@ -291,12 +356,15 @@ function getAllCharts() {
           id: chartId,
           type: config.type,
           created: config.created,
-          theme: config.theme
+          createdText: formatTimestamp_(config.created),
+          theme: config.theme,
+          fileName: config.fileName || '',
+          fileUrl: safeDriveUrl_(config.fileUrl)
         });
       }
     }
-    
-    return charts;
+
+    return charts.reverse();
   } catch (error) {
     console.error('Error getting all charts:', error);
     return [];
@@ -304,25 +372,25 @@ function getAllCharts() {
 }
 
 /**
- * Deletes a chart configuration
+ * Deletes a chart configuration (the exported image in Drive is not touched)
  */
 function deleteChart(chartId) {
   try {
-    const properties = PropertiesService.getDocumentProperties();
-    
-    // Remove chart config
-    properties.deleteProperty(`chartify_config_${chartId}`);
-    
-    // Update chart list
-    const chartListKey = 'chartify_chart_list';
-    const chartListStr = properties.getProperty(chartListKey);
-    
-    if (chartListStr) {
-      let chartList = JSON.parse(chartListStr);
-      chartList = chartList.filter(id => id !== chartId);
-      properties.setProperty(chartListKey, JSON.stringify(chartList));
-    }
-    
+    withDocumentLock_(function () {
+      const properties = PropertiesService.getDocumentProperties();
+
+      properties.deleteProperty(`chartify_config_${chartId}`);
+
+      const chartListKey = 'chartify_chart_list';
+      const chartListStr = properties.getProperty(chartListKey);
+
+      if (chartListStr) {
+        let chartList = JSON.parse(chartListStr);
+        chartList = chartList.filter(id => id !== chartId);
+        properties.setProperty(chartListKey, JSON.stringify(chartList));
+      }
+    });
+
     return { success: true };
   } catch (error) {
     console.error('Error deleting chart:', error);
@@ -331,11 +399,9 @@ function deleteChart(chartId) {
 }
 
 /**
- * Exports chart as image to Google Drive
- */
-/**
  * Returns (creating if needed) the Drive folder used for exported chart images,
- * so PNGs no longer pile up loose in the Drive root.
+ * so PNGs no longer pile up loose in the Drive root. With the drive.file scope
+ * this finds only a folder Chartify itself created.
  */
 function getChartifyFolder() {
   const folderName = 'Chartify Exports';
@@ -344,21 +410,29 @@ function getChartifyFolder() {
 }
 
 /**
- * Exports a rendered chart image to Drive and inserts it into the sheet.
+ * Exports a rendered chart image to Drive and places it in the sheet.
  *
  * Charts are rendered client-side in the sidebar and often have no stored config
  * yet. Requiring one made every export fail with "Chart configuration not found",
  * so a config is now created for the chart being exported when none exists.
  *
  * @param {string} chartId - Saved chart ID, or falsy for the chart currently rendered
- * @param {string} imageData - PNG data URL from the sidebar
+ * @param {string} imageData - PNG or JPEG data URL from the sidebar
  * @param {Object} meta - { chartType, options } describing the rendered chart
  * @return {Object} Result object
  */
 function exportChartImage(chartId, imageData, meta) {
   try {
-    if (!imageData) {
+    const text = String(imageData == null ? '' : imageData);
+    if (!text) {
       throw new Error('No chart image was supplied to export.');
+    }
+    const match = /^data:image\/(png|jpeg);base64,/.exec(text);
+    if (!match) {
+      throw new Error('The chart image must be a PNG or JPEG.');
+    }
+    if (text.length > CHARTIFY_MAX_IMAGE_CHARS) {
+      throw new Error('The chart image is too large to export. Choose a smaller image size in Settings.');
     }
 
     const info = meta || {};
@@ -366,38 +440,50 @@ function exportChartImage(chartId, imageData, meta) {
 
     if (!config) {
       const created = createChartConfig(info.chartType, info.options || {});
-      if (created.success) {
-        config = created.config;
-        chartId = created.chartId;
-      } else {
-        // Unknown/unsupported type: still export, just without a saved config.
-        config = { id: chartId || `chart_${new Date().getTime()}`, type: info.chartType || 'chart' };
-        chartId = config.id;
+      if (!created.success) {
+        throw new Error(created.error);
       }
+      config = created.config;
+      chartId = created.chartId;
     }
 
-    // Decode base64 image data
-    const base64Data = imageData.replace(/^data:image\/png;base64,/, '');
-    const safeType = String(config.type || 'chart').replace(/[^A-Za-z0-9_-]/g, '');
+    const extension = match[1] === 'jpeg' ? 'jpg' : 'png';
+    const base64Data = text.slice(match[0].length);
     const blob = Utilities.newBlob(
       Utilities.base64Decode(base64Data),
-      'image/png',
-      `chartify_${safeType}_${chartId}.png`
+      'image/' + match[1],
+      `chartify_${config.type}_${chartId}.${extension}`
     );
 
     // Save to Google Drive, inside the Chartify folder
     const file = getChartifyFolder().createFile(blob);
 
-    // Insert image into sheet
-    const sheet = SpreadsheetApp.getActiveSheet();
-    sheet.insertImage(file, 2, 2); // Insert at cell B2
+    // Record the file with the saved chart so the gallery can link to it.
+    config.fileName = file.getName();
+    config.fileUrl = file.getUrl();
+    saveChartConfig(chartId, config);
+    updateAnalytics('export_chart', config.type);
+
+    // Place the image beside the data, not on top of it. Sheets limits the size of an
+    // inserted image, so a failure here still leaves the exported file in Drive.
+    let inserted = false;
+    let insertNote = '';
+    try {
+      const sheet = SpreadsheetApp.getActiveSheet();
+      sheet.insertImage(blob, Math.max(2, sheet.getLastColumn() + 2), 1);
+      inserted = true;
+    } catch (insertError) {
+      insertNote = 'The image could not be placed in the sheet (' + insertError.message + '). It is saved in Drive.';
+    }
 
     return {
       success: true,
       chartId: chartId,
       fileId: file.getId(),
       fileName: file.getName(),
-      fileUrl: file.getUrl()
+      fileUrl: file.getUrl(),
+      inserted: inserted,
+      insertNote: insertNote
     };
 
   } catch (error) {
@@ -409,58 +495,67 @@ function exportChartImage(chartId, imageData, meta) {
   }
 }
 
+/** The settings Chartify keeps, with their defaults. */
+function defaultSettings_() {
+  return {
+    theme: DEFAULT_THEME,
+    animations: true,
+    tooltips: true,
+    exportFormat: 'png',
+    chartSize: 'medium'
+  };
+}
+
 /**
  * Gets user settings
  */
 function getUserSettings() {
   try {
-    const properties = PropertiesService.getDocumentProperties();
-    const settingsStr = properties.getProperty('chartify_user_settings');
-    
+    const defaults = defaultSettings_();
+    const settingsStr = PropertiesService.getDocumentProperties().getProperty('chartify_user_settings');
     if (!settingsStr) {
-      // Return default settings
-      const defaultSettings = {
-        theme: DEFAULT_THEME,
-        autoExport: false,
-        animations: true,
-        tooltips: true,
-        exportFormat: 'png',
-        chartSize: 'medium'
-      };
-      
-      // Save default settings
-      properties.setProperty('chartify_user_settings', JSON.stringify(defaultSettings));
-      return defaultSettings;
+      return defaults;
     }
-    
-    return JSON.parse(settingsStr);
+
+    const stored = JSON.parse(settingsStr);
+    const settings = {};
+    Object.keys(defaults).forEach(function (key) {
+      settings[key] = stored[key] === undefined ? defaults[key] : stored[key];
+    });
+    return settings;
   } catch (error) {
     console.error('Error getting user settings:', error);
-    return {
-      theme: DEFAULT_THEME,
-      autoExport: false,
-      animations: true,
-      tooltips: true,
-      exportFormat: 'png',
-      chartSize: 'medium'
-    };
+    return defaultSettings_();
   }
 }
 
 /**
- * Updates user settings
+ * Updates user settings. Unknown settings are ignored and a value outside the
+ * allowed choices is refused.
  */
 function updateUserSettings(newSettings) {
   try {
-    const properties = PropertiesService.getDocumentProperties();
-    const currentSettings = getUserSettings();
-    
-    // Merge settings
-    const updatedSettings = { ...currentSettings, ...newSettings };
-    
-    properties.setProperty('chartify_user_settings', JSON.stringify(updatedSettings));
-    
-    return { success: true, settings: updatedSettings };
+    const incoming = newSettings && typeof newSettings === 'object' ? newSettings : {};
+    const updated = getUserSettings();
+
+    if (incoming.theme !== undefined) {
+      if (CHARTIFY_THEMES.indexOf(incoming.theme) < 0) throw new Error('Choose one of the listed themes.');
+      updated.theme = incoming.theme;
+    }
+    if (incoming.chartSize !== undefined) {
+      if (CHARTIFY_IMAGE_SIZES.indexOf(incoming.chartSize) < 0) throw new Error('Choose one of the listed image sizes.');
+      updated.chartSize = incoming.chartSize;
+    }
+    if (incoming.exportFormat !== undefined) {
+      if (CHARTIFY_EXPORT_FORMATS.indexOf(incoming.exportFormat) < 0) throw new Error('Choose PNG or JPEG as the export format.');
+      updated.exportFormat = incoming.exportFormat;
+    }
+    if (incoming.animations !== undefined) updated.animations = incoming.animations !== false;
+    if (incoming.tooltips !== undefined) updated.tooltips = incoming.tooltips !== false;
+
+    PropertiesService.getDocumentProperties().setProperty('chartify_user_settings', JSON.stringify(updated));
+
+    return { success: true, settings: updated };
   } catch (error) {
     console.error('Error updating user settings:', error);
     return { success: false, error: error.message };
@@ -468,60 +563,56 @@ function updateUserSettings(newSettings) {
 }
 
 /**
- * Gets chart analytics data
+ * Gets chart analytics data: how many charts were drawn and exported in this
+ * spreadsheet. The counters stay in the document's properties.
  */
 function getChartAnalytics() {
+  const empty = { totalCharts: 0, chartTypes: {}, exportsCount: 0, lastUsed: null, lastUsedText: '' };
   try {
-    const properties = PropertiesService.getDocumentProperties();
-    const analyticsStr = properties.getProperty('chartify_analytics');
-    
+    const analyticsStr = PropertiesService.getDocumentProperties().getProperty('chartify_analytics');
     if (!analyticsStr) {
-      return {
-        totalCharts: 0,
-        chartTypes: {},
-        exportsCount: 0,
-        lastUsed: null
-      };
+      return empty;
     }
-    
-    return JSON.parse(analyticsStr);
+
+    const analytics = JSON.parse(analyticsStr);
+    analytics.lastUsedText = formatTimestamp_(analytics.lastUsed);
+    return analytics;
   } catch (error) {
     console.error('Error getting chart analytics:', error);
-    return {
-      totalCharts: 0,
-      chartTypes: {},
-      exportsCount: 0,
-      lastUsed: null
-    };
+    return empty;
   }
 }
 
 /**
- * Updates analytics when chart is created or used
+ * Updates analytics when a chart is drawn into a sheet or exported
  */
 function updateAnalytics(action, chartType) {
   try {
-    const properties = PropertiesService.getDocumentProperties();
-    let analytics = getChartAnalytics();
-    
-    const now = new Date().toISOString();
-    
-    switch (action) {
-      case 'create_chart':
+    const known = CHARTIFY_CHART_TYPES.concat(getCellChartTypes().types.map(function (t) { return t.id; }));
+    if (action !== 'create_chart' && action !== 'export_chart') {
+      return null;
+    }
+    const type = known.indexOf(chartType) >= 0 ? chartType : 'other';
+
+    return withDocumentLock_(function () {
+      const properties = PropertiesService.getDocumentProperties();
+      const analytics = getChartAnalytics();
+      delete analytics.lastUsedText;
+
+      const now = new Date().toISOString();
+
+      if (action === 'create_chart') {
         analytics.totalCharts = (analytics.totalCharts || 0) + 1;
         analytics.chartTypes = analytics.chartTypes || {};
-        analytics.chartTypes[chartType] = (analytics.chartTypes[chartType] || 0) + 1;
-        analytics.lastUsed = now;
-        break;
-        
-      case 'export_chart':
+        analytics.chartTypes[type] = (analytics.chartTypes[type] || 0) + 1;
+      } else {
         analytics.exportsCount = (analytics.exportsCount || 0) + 1;
-        analytics.lastUsed = now;
-        break;
-    }
-    
-    properties.setProperty('chartify_analytics', JSON.stringify(analytics));
-    return analytics;
+      }
+      analytics.lastUsed = now;
+
+      properties.setProperty('chartify_analytics', JSON.stringify(analytics));
+      return analytics;
+    });
   } catch (error) {
     console.error('Error updating analytics:', error);
     return null;
@@ -529,62 +620,64 @@ function updateAnalytics(action, chartType) {
 }
 
 /**
- * Validates data for specific chart types
+ * Checks that the loaded data fits the chart type: enough columns, and numbers
+ * where the chart needs them. Text is never silently read as zero.
+ * @param {string} chartType - One of CHARTIFY_CHART_TYPES
+ * @param {Object} data - { headers, data } as returned by getSelectedData
  */
 function validateDataForChart(chartType, data) {
   try {
-    const validation = { isValid: true, messages: [] };
-    
-    if (!data || !data.headers || !data.data) {
+    if (CHARTIFY_CHART_TYPES.indexOf(chartType) < 0) {
+      return { isValid: false, error: 'Unsupported chart type: ' + shortText_(chartType) };
+    }
+    if (!data || !Array.isArray(data.headers) || !Array.isArray(data.data)) {
       return { isValid: false, error: 'Invalid data structure' };
     }
-    
+
     const numCols = data.headers.length;
-    const numRows = data.data.length;
-    
-    switch (chartType) {
-      case 'sankey':
-        if (numCols < 3) {
-          validation.isValid = false;
-          validation.messages.push('Sankey diagrams require at least 3 columns (Source, Target, Value)');
+    const rows = data.data;
+    const rules = {
+      sankey: { minCols: 3, text: 'Sankey diagrams require at least 3 columns (Source, Target, Value)', numeric: [2], nonNegative: true },
+      sunburst: { minCols: 2, text: 'Sunburst charts require at least 2 columns (one or more levels, then Value)', numeric: [numCols - 1], nonNegative: true },
+      treemap: { minCols: 2, text: 'Treemap charts require at least 2 columns (Category, Value)', numeric: [1], nonNegative: true },
+      wordcloud: { minCols: 2, text: 'Word clouds require at least 2 columns (Word, Frequency)', numeric: [1], nonNegative: true },
+      bubble: { minCols: 4, text: 'Bubble charts require at least 4 columns (X, Y, Size, Category)', numeric: [0, 1, 2], nonNegative: false },
+      radar: { minCols: 2, text: 'Radar charts require at least 2 columns (Series name, then one column per axis)', numeric: [], numericFrom: 1, nonNegative: false },
+      waterfall: { minCols: 2, text: 'Waterfall charts require 2 columns (Stage, Change)', numeric: [1], nonNegative: false },
+      funnel: { minCols: 2, text: 'Funnel charts require 2 columns (Stage, Count)', numeric: [1], nonNegative: true }
+    };
+    const rule = rules[chartType];
+    const messages = [];
+
+    if (numCols < rule.minCols) messages.push(rule.text);
+    if (rows.length < 1) messages.push('At least one row of data is required');
+
+    if (!messages.length) {
+      const numericColumns = rule.numeric.slice();
+      if (rule.numericFrom) {
+        for (let c = rule.numericFrom; c < numCols; c++) numericColumns.push(c);
+      }
+
+      outer:
+      for (let r = 0; r < rows.length; r++) {
+        for (let n = 0; n < numericColumns.length; n++) {
+          const c = numericColumns[n];
+          const parsed = toNumber_(rows[r][c]);
+          if (!parsed.ok) {
+            messages.push('Row ' + (r + 2) + ' of the selected range has "' + shortText_(rows[r][c]) +
+              '" in column ' + (c + 1) + ' (' + shortText_(data.headers[c]) + ') where a number is needed.');
+            break outer;
+          }
+          if (rule.nonNegative && parsed.value < 0) {
+            messages.push('Row ' + (r + 2) + ' of the selected range has ' + parsed.value + ' in column ' +
+              (c + 1) + ' (' + shortText_(data.headers[c]) + '). A ' + chartType + ' chart cannot show negative values.');
+            break outer;
+          }
         }
-        break;
-        
-      case 'sunburst':
-        if (numCols < 2) {
-          validation.isValid = false;
-          validation.messages.push('Sunburst charts require at least 2 columns (Category, Value)');
-        }
-        break;
-        
-      case 'treemap':
-        if (numCols < 2) {
-          validation.isValid = false;
-          validation.messages.push('Treemap charts require at least 2 columns (Category, Value)');
-        }
-        break;
-        
-      case 'wordcloud':
-        if (numCols < 2) {
-          validation.isValid = false;
-          validation.messages.push('Word clouds require at least 2 columns (Word, Frequency)');
-        }
-        break;
-        
-      case 'bubble':
-        if (numCols < 4) {
-          validation.isValid = false;
-          validation.messages.push('Bubble charts require at least 4 columns (X, Y, Size, Category)');
-        }
-        break;
+      }
     }
-    
-    if (numRows < 1) {
-      validation.isValid = false;
-      validation.messages.push('At least one row of data is required');
-    }
-    
-    return validation;
+
+    return { isValid: messages.length === 0, messages: messages, error: messages.join(' ') };
   } catch (error) {
     console.error('Error validating data:', error);
     return { isValid: false, error: error.message };
@@ -592,11 +685,11 @@ function validateDataForChart(chartType, data) {
 }
 
 /**
- * Demonstration data for the "Load Sample Data" button, shaped to satisfy each
+ * Demonstration data for the "Use Sample Data" button, shaped to satisfy each
  * chart type's column requirements. This is clearly labelled as sample data in
  * the sidebar and is never written to the user's sheet or mixed with their own
  * data — it exists so a chart type can be previewed before wiring up a range.
- * @param {string} chartType - One of the supported chart types
+ * @param {string} chartType - One of the sidebar chart types
  * @return {Object} { headers: string[], data: Array[] }
  */
 function getSampleData(chartType) {
@@ -628,41 +721,12 @@ function getSampleData(chartType) {
         [38, 55, 460, 'East'], [45, 21, 140, 'West']
       ]
     },
-    likert: {
-      headers: ['Question', 'Strongly Disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly Agree'],
-      data: [
-        ['Easy to use', 4, 8, 15, 42, 31], ['Good value', 6, 11, 22, 38, 23],
-        ['Would recommend', 3, 6, 12, 40, 39]
-      ]
-    },
-    marimekko: {
-      headers: ['Segment', 'Product', 'Revenue'],
-      data: [
-        ['Enterprise', 'Core', 640], ['Enterprise', 'Add-ons', 220],
-        ['SMB', 'Core', 380], ['SMB', 'Add-ons', 90]
-      ]
-    },
-    timeline: {
-      headers: ['Event', 'Start', 'End'],
-      data: [
-        ['Research', '2026-01-06', '2026-02-14'], ['Build', '2026-02-17', '2026-05-01'],
-        ['Beta', '2026-05-04', '2026-06-12'], ['Launch', '2026-06-15', '2026-06-30']
-      ]
-    },
-    gantt: {
-      headers: ['Task', 'Start', 'End', 'Percent Complete'],
-      data: [
-        ['Discovery', '2026-01-06', '2026-01-31', 100],
-        ['Design', '2026-02-03', '2026-03-06', 80],
-        ['Development', '2026-03-09', '2026-05-15', 45],
-        ['QA', '2026-05-18', '2026-06-05', 0]
-      ]
-    },
+    // Each row is a change from the running total; the sidebar adds the final total bar.
     waterfall: {
       headers: ['Stage', 'Change'],
       data: [
         ['Opening', 1200], ['New sales', 480], ['Upsell', 160],
-        ['Churn', -240], ['Refunds', -60], ['Closing', 1540]
+        ['Churn', -240], ['Refunds', -60]
       ]
     },
     funnel: {
@@ -693,45 +757,23 @@ function showAbout() {
   ui.alert(
     'About Chartify',
     `Chartify v${CHARTIFY_VERSION}\n\n` +
-    'Advanced Interactive Charts for Google Sheets\n' +
+    'Chart types Google Sheets has no native editor for.\n' +
     'Created by Isreal Oyarinde\n\n' +
     'Features:\n' +
-    '• Advanced chart types (Sankey, Sunburst, Word Cloud, etc.)\n' +
-    '• Interactive elements with tooltips\n' +
-    '• Customizable themes and colors\n' +
-    '• Export charts as images\n' +
-    '• No external servers - all processing is client-side',
+    '• Sidebar charts: Sankey, Sunburst, Treemap, Word Cloud, Bubble, Radar, Waterfall, Funnel\n' +
+    '• Sheet charts drawn as coloured cells: Funnel, Bullet, Waffle, Box and whisker, Dumbbell\n' +
+    '• Brand palette, themes and image export to Google Drive\n' +
+    '• Your data stays in your Google account. The sidebar only loads chart library code from public CDNs.',
     ui.ButtonSet.OK
   );
 }
 
 /**
- * Export current chart (placeholder for context menu)
+ * Export Chart menu item: the export button lives in the Chart Builder, so this
+ * opens it.
  */
 function exportCurrentChart() {
-  SpreadsheetApp.getUi().alert(
-    'Export Chart',
-    'Please use the Export button within the Chart Builder to export your charts.',
-    SpreadsheetApp.getUi().ButtonSet.OK
-  );
-}
-
-/**
- * Include external HTML files
- */
-function include(filename) {
-  return HtmlService.createHtmlOutputFromFile(filename).getContent();
-}
-
-/**
- * Gets version information
- */
-function getVersion() {
-  return {
-    version: CHARTIFY_VERSION,
-    name: 'Chartify',
-    author: 'Isreal Oyarinde'
-  };
+  openChartBuilder();
 }
 
 /* ==========================================================================
@@ -1152,6 +1194,10 @@ function buildCellChart(request) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const targetName = String(req.targetSheet == null ? '' : req.targetSheet).trim() || CHARTIFY_DEFAULT_CHART_SHEET;
 
+    if (targetName.length > 100) {
+      return { success: false, error: 'A sheet name can be at most 100 characters. Choose a shorter name for the chart sheet.' };
+    }
+
     if (targetName === source.sheetName) {
       return {
         success: false,
@@ -1161,6 +1207,7 @@ function buildCellChart(request) {
     }
 
     let sheet = ss.getSheetByName(targetName);
+    let createdSheet = false;
     if (sheet) {
       const confirmation = confirmDestructiveSetup_(ss, [targetName]);
       if (!confirmation.proceed) {
@@ -1171,9 +1218,17 @@ function buildCellChart(request) {
       sheet.clear();
     } else {
       sheet = ss.insertSheet(targetName);
+      createdSheet = true;
     }
 
-    paintCanvas_(sheet, built.canvas);
+    try {
+      paintCanvas_(sheet, built.canvas);
+    } catch (paintError) {
+      // Do not leave an empty sheet behind when drawing fails.
+      if (createdSheet) ss.deleteSheet(sheet);
+      throw paintError;
+    }
+    ss.setActiveSheet(sheet);
     updateAnalytics('create_chart', chartType);
 
     return {
@@ -1204,7 +1259,8 @@ function resolveSourceRange_(a1Notation) {
 
     if (typed) {
       try {
-        range = ss.getRange(typed);
+        // A range without a sheet name means the sheet the user is looking at.
+        range = typed.indexOf('!') < 0 ? SpreadsheetApp.getActiveSheet().getRange(typed) : ss.getRange(typed);
       } catch (e) {
         return {
           success: false,
@@ -1293,6 +1349,16 @@ function safeNumberFormat_(format) {
   const wanted = String(format == null ? '' : format).trim();
   if (!wanted || wanted.length > 40) return 'General';
   return wanted;
+}
+
+/**
+ * Text written to a cell must stay text. A label such as =IMPORTXML(...) or
+ * +cmd|... from the user's data would otherwise become a live formula, so text
+ * that starts like a formula gets a leading apostrophe. Numbers are untouched.
+ */
+function safeCellText_(value) {
+  if (typeof value !== 'string') return value;
+  return /^\s*[=+\-@]/.test(value) ? "'" + value : value;
 }
 
 /** Numeric reader: only real numbers and plain numeric text are accepted. */
@@ -1421,7 +1487,7 @@ function newCanvas_(rows, cols, palette) {
  */
 function putText_(canvas, row, col, value, background, palette, bold, numberFormat) {
   const bg = normalizeHex_(background) || '#ffffff';
-  canvas.values[row - 1][col - 1] = value;
+  canvas.values[row - 1][col - 1] = safeCellText_(value);
   canvas.backgrounds[row - 1][col - 1] = bg;
   canvas.fontColors[row - 1][col - 1] = labelColorOn_(bg, palette);
   canvas.fontWeights[row - 1][col - 1] = bold ? 'bold' : 'normal';
@@ -1469,6 +1535,14 @@ function drawHeaderRow_(canvas, palette, row, labels, trackStart, trackTitle) {
 
 /** Writes the whole canvas to the sheet: one batched call per property. */
 function paintCanvas_(sheet, canvas) {
+  // A new sheet has 26 columns and 1000 rows; most charts are wider than that.
+  if (sheet.getMaxColumns() < canvas.cols) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), canvas.cols - sheet.getMaxColumns());
+  }
+  if (sheet.getMaxRows() < canvas.rows) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), canvas.rows - sheet.getMaxRows());
+  }
+
   const range = sheet.getRange(1, 1, canvas.rows, canvas.cols);
   range.setValues(canvas.values);
   range.setBackgrounds(canvas.backgrounds);

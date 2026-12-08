@@ -151,7 +151,7 @@
         <div class="stats-grid">
             <div class="stat-card">
                 <div class="stat-number" id="totalCharts">0</div>
-                <div class="stat-label">Saved Charts</div>
+                <div class="stat-label">Sheet Charts Drawn</div>
             </div>
             <div class="stat-card">
                 <div class="stat-number" id="exportsCount">0</div>
@@ -165,8 +165,8 @@
 
         <div class="section">
             <div class="section-header">
-                <span>Saved Charts</span>
-                <button class="button secondary" onclick="loadCharts()">Refresh</button>
+                <span>Exported Charts</span>
+                <button class="button secondary" id="refreshBtn" onclick="loadCharts()">Refresh</button>
             </div>
             <div class="chart-list" id="chartList">
                 <div class="empty-state">Loading charts...</div>
@@ -182,13 +182,17 @@
         function escapeHtml(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 
         document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('chartList').addEventListener('click', function(event) {
+                var button = event.target.closest('[data-delete-id]');
+                if (button) removeChart(button.getAttribute('data-delete-id'));
+            });
             loadCharts();
             loadAnalytics();
         });
 
         function showAlert(message, type) {
             var container = document.getElementById('alertContainer');
-            container.innerHTML = '<div class="alert ' + type + '">' + escapeHtml(message) + '</div>';
+            container.innerHTML = '<div class="alert ' + escapeHtml(type) + '" role="status">' + escapeHtml(message) + '</div>';
             setTimeout(function() { container.innerHTML = ''; }, 5000);
         }
 
@@ -197,10 +201,11 @@
                 .withSuccessHandler(function(analytics) {
                     document.getElementById('totalCharts').textContent = analytics.totalCharts || 0;
                     document.getElementById('exportsCount').textContent = analytics.exportsCount || 0;
-                    document.getElementById('lastUsed').textContent = analytics.lastUsed ?
-                        new Date(analytics.lastUsed).toLocaleDateString() : 'Never';
+                    document.getElementById('lastUsed').textContent = analytics.lastUsedText || 'Never';
                 })
-                .withFailureHandler(function() {})
+                .withFailureHandler(function(error) {
+                    showAlert('Could not load the counters: ' + ((error && error.message) || 'unknown error'), 'error');
+                })
                 .getChartAnalytics();
         }
 
@@ -209,7 +214,7 @@
                 .withSuccessHandler(displayCharts)
                 .withFailureHandler(function(error) {
                     document.getElementById('chartList').innerHTML =
-                        '<div class="empty-state">Could not load charts: ' + escapeHtml(error.message) + '</div>';
+                        '<div class="empty-state">Could not load charts: ' + escapeHtml(error && error.message) + '</div>';
                 })
                 .getAllCharts();
         }
@@ -221,23 +226,26 @@
                 container.innerHTML =
                     '<div class="empty-state">' +
                         '<div class="icon">📊</div>' +
-                        '<div>No saved charts yet</div>' +
-                        '<div style="font-size: 12px; margin-top: 8px;">Create a chart from the Chart Builder sidebar and it will appear here.</div>' +
+                        '<div>No exported charts yet</div>' +
+                        '<div style="font-size: 12px; margin-top: 8px;">Export a chart from the Chart Builder sidebar and it will be listed here.</div>' +
                     '</div>';
                 return;
             }
 
             var html = '';
             charts.forEach(function(chart) {
-                var created = chart.created ? new Date(chart.created).toLocaleString() : 'Unknown';
+                var link = chart.fileUrl
+                    ? ' &bull; <a href="' + escapeHtml(chart.fileUrl) + '" target="_blank" rel="noopener">Open in Drive</a>'
+                    : '';
                 html += '<div class="chart-item">' +
                     '<div>' +
                         '<div class="chart-title">' + escapeHtml(chart.type) + ' chart' +
                             '<span class="chart-badge">' + escapeHtml(chart.theme) + '</span>' +
                         '</div>' +
-                        '<div class="chart-meta">Created: ' + escapeHtml(created) + ' • ID: ' + escapeHtml(chart.id) + '</div>' +
+                        '<div class="chart-meta">Exported: ' + escapeHtml(chart.createdText || 'Unknown') +
+                            (chart.fileName ? ' &bull; ' + escapeHtml(chart.fileName) : '') + link + '</div>' +
                     '</div>' +
-                    '<button class="button danger" onclick="removeChart(\'' + escapeHtml(chart.id) + '\')">Delete</button>' +
+                    '<button class="button danger" data-delete-id="' + escapeHtml(chart.id) + '" aria-label="Remove ' + escapeHtml(chart.type) + ' chart from this list">Remove</button>' +
                 '</div>';
             });
             container.innerHTML = html;
@@ -246,16 +254,16 @@
         function removeChart(chartId) {
             google.script.run
                 .withSuccessHandler(function(result) {
-                    if (result.success) {
-                        showAlert('Chart deleted.', 'success');
+                    if (result && result.success) {
+                        showAlert('Removed from the list. The image in Drive was not touched.', 'success');
                         loadCharts();
                         loadAnalytics();
                     } else {
-                        showAlert('Error deleting chart: ' + result.error, 'error');
+                        showAlert('Error removing chart: ' + ((result && result.error) || 'unknown error'), 'error');
                     }
                 })
                 .withFailureHandler(function(error) {
-                    showAlert('Error deleting chart: ' + error.message, 'error');
+                    showAlert('Error removing chart: ' + ((error && error.message) || 'unknown error'), 'error');
                 })
                 .deleteChart(chartId);
         }
