@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <base target="_top">
+    <meta charset="utf-8">
+    <title>Chartify Settings</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #202124;
+            background-color: #fafafa;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 16px;
+        }
+
+        .header h1 { font-size: 18px; font-weight: 500; }
+
+        .container { padding: 16px; }
+
+        .section {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .section-header {
+            background: #f8f9fa;
+            padding: 12px 16px;
+            border-bottom: 1px solid #e0e0e0;
+            font-weight: 500;
+        }
+
+        .section-content { padding: 16px; }
+
+        .form-group { margin-bottom: 16px; }
+        .form-group:last-child { margin-bottom: 0; }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 500;
+            color: #3c4043;
+        }
+
+        label.checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: normal;
+            cursor: pointer;
+        }
+
+        select {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #dadce0;
+            border-radius: 4px;
+            font-size: 14px;
+            font-family: inherit;
+            background: white;
+        }
+
+        select:focus { outline: none; border-color: #1a73e8; box-shadow: 0 0 0 1px #1a73e8; }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #dadce0;
+            border-radius: 4px;
+            font-size: 14px;
+            font-family: inherit;
+            background: white;
+        }
+
+        input[type="text"]:focus { outline: none; border-color: #1a73e8; box-shadow: 0 0 0 1px #1a73e8; }
+
+        .field-hint { font-size: 12px; color: #5f6368; margin-bottom: 12px; }
+
+        .color-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px 16px;
+        }
+
+        .color-row label { margin-bottom: 4px; font-size: 13px; }
+
+        .color-input-wrap { display: flex; align-items: center; gap: 8px; }
+
+        .swatch {
+            width: 28px;
+            height: 28px;
+            border-radius: 4px;
+            border: 1px solid #dadce0;
+            flex: 0 0 auto;
+        }
+
+        .contrast-preview { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+        .contrast-chip {
+            padding: 6px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            border: 1px solid rgba(0,0,0,0.12);
+        }
+
+        .starter-row { display: flex; gap: 8px; align-items: flex-end; }
+        .starter-row > div { flex: 1; }
+
+        .button {
+            background: #1a73e8;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            font-family: inherit;
+            min-height: 36px;
+        }
+
+        .button:hover { background: #1557b0; }
+        .button:disabled { background: #f1f3f4; color: #5f6368; cursor: not-allowed; }
+
+        .button.secondary {
+            background: white;
+            color: #1a73e8;
+            border: 1px solid #dadce0;
+        }
+
+        .button.secondary:hover { background: #f8f9fa; }
+
+        .button-group { display: flex; gap: 8px; }
+
+        .alert {
+            padding: 12px 16px;
+            border-radius: 4px;
+            margin-bottom: 16px;
+        }
+
+        .alert.success { background: #e6f4ea; color: #137333; }
+        .alert.error { background: #fce8e6; color: #d93025; }
+
+        .loading { text-align: center; padding: 24px; color: #5f6368; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>⚙️ Chartify Settings</h1>
+    </div>
+
+    <div class="container">
+        <div id="alertContainer"></div>
+        <div class="loading" id="loading">Loading settings...</div>
+
+        <div id="settingsForm" style="display: none;">
+            <div class="section">
+                <div class="section-header">Appearance</div>
+                <div class="section-content">
+                    <div class="form-group">
+                        <label for="theme">Default Theme</label>
+                        <select id="theme">
+                            <option value="modern">Modern</option>
+                            <option value="classic">Classic</option>
+                            <option value="dark">Dark</option>
+                            <option value="minimal">Minimal</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="chartSize">Default Chart Size</label>
+                        <select id="chartSize">
+                            <option value="small">Small</option>
+                            <option value="medium">Medium</option>
+                            <option value="large">Large</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="animations"> Enable chart animations
+                        </label>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="tooltips"> Show tooltips on hover
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-header">Export</div>
+                <div class="section-content">
+                    <div class="form-group">
+                        <label for="exportFormat">Export Format</label>
+                        <select id="exportFormat">
+                            <option value="png">PNG</option>
+                            <option value="jpeg">JPEG</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-header">Brand palette</div>
+                <div class="section-content">
+                    <p class="field-hint">
+                        Saved with this spreadsheet and used for every chart Chartify draws: the
+                        cell-rendered sheet charts, and any native Google Sheets chart you ask Chartify
+                        to restyle. Colours are hex, such as #1a73e8.
+                    </p>
+
+                    <div class="form-group starter-row">
+                        <div>
+                            <label for="paletteStarter">Start from a built-in palette</label>
+                            <select id="paletteStarter"></select>
+                        </div>
+                        <button class="button secondary" type="button" onclick="loadStarterPalette()">Load</button>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="paletteName">Palette name</label>
+                        <input type="text" id="paletteName" placeholder="e.g. Acme brand">
+                    </div>
+
+                    <div class="form-group color-grid">
+                        <div class="color-row">
+                            <label for="paletteSeries1">Series colour 1</label>
+                            <div class="color-input-wrap">
+                                <input type="text" id="paletteSeries1" placeholder="#1a73e8">
+                                <span class="swatch" id="swatchSeries1"></span>
+                            </div>
+                        </div>
+                        <div class="color-row">
+                            <label for="paletteSeries2">Series colour 2</label>
+                            <div class="color-input-wrap">
+                                <input type="text" id="paletteSeries2" placeholder="#12b5cb">
+                                <span class="swatch" id="swatchSeries2"></span>
+                            </div>
+                        </div>
+                        <div class="color-row">
+                            <label for="paletteSeries3">Series colour 3</label>
+                            <div class="color-input-wrap">
+                                <input type="text" id="paletteSeries3" placeholder="optional">
+                                <span class="swatch" id="swatchSeries3"></span>
+                            </div>
+                        </div>
+                        <div class="color-row">
+                            <label for="paletteSeries4">Series colour 4</label>
+                            <div class="color-input-wrap">
+                                <input type="text" id="paletteSeries4" placeholder="optional">
+                                <span class="swatch" id="swatchSeries4"></span>
+                            </div>
+                        </div>
+                        <div class="color-row">
+                            <label for="paletteSeries5">Series colour 5</label>
+                            <div class="color-input-wrap">
+                                <input type="text" id="paletteSeries5" placeholder="optional">
+                                <span class="swatch" id="swatchSeries5"></span>
+                            </div>
+                        </div>
+                        <div class="color-row">
+                            <label for="paletteSeries6">Series colour 6</label>
+                            <div class="color-input-wrap">
+                                <input type="text" id="paletteSeries6" placeholder="optional">
+                                <span class="swatch" id="swatchSeries6"></span>
+                            </div>
+                        </div>
+                        <div class="color-row">
+                            <label for="paletteAccent">Accent / highlight</label>
+                            <div class="color-input-wrap">
+                                <input type="text" id="paletteAccent" placeholder="#174ea6">
+                                <span class="swatch" id="swatchAccent"></span>
+                            </div>
+                        </div>
+                        <div class="color-row">
+                            <label for="paletteNeutral">Gridline / neutral</label>
+                            <div class="color-input-wrap">
+                                <input type="text" id="paletteNeutral" placeholder="#9aa0a6">
+                                <span class="swatch" id="swatchNeutral"></span>
+                            </div>
+                        </div>
+                        <div class="color-row">
+                            <label for="paletteText">Text</label>
+                            <div class="color-input-wrap">
+                                <input type="text" id="paletteText" placeholder="#202124">
+                                <span class="swatch" id="swatchText"></span>
+                            </div>
+                        </div>
+                        <div class="color-row">
+                            <label for="palettePositive">Positive / above target</label>
+                            <div class="color-input-wrap">
+                                <input type="text" id="palettePositive" placeholder="#188038">
+                                <span class="swatch" id="swatchPositive"></span>
+                            </div>
+                        </div>
+                        <div class="color-row">
+                            <label for="paletteNegative">Negative / below target</label>
+                            <div class="color-input-wrap">
+                                <input type="text" id="paletteNegative" placeholder="#c5221f"><span class="swatch" id="swatchNegative"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="field-hint" style="margin-top: 12px;">
+                        Label colours below are computed from each colour's luminance, so a label on a
+                        dark cell is written in a light font. Chartify does the same when it draws.
+                    </p>
+                    <div class="contrast-preview" id="contrastPreview"></div>
+
+                    <div class="button-group" style="margin-top: 16px;">
+                        <button class="button" id="savePaletteBtn" type="button" onclick="savePalette()">Save palette</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="button-group">
+                <button class="button" id="saveBtn" onclick="saveSettings()">Save Settings</button>
+                <button class="button secondary" onclick="google.script.host.close()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function escapeHtml(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+        // Slot id -> input element id
+        var PALETTE_FIELDS = [
+            ['series1', 'paletteSeries1', 'swatchSeries1'],
+            ['series2', 'paletteSeries2', 'swatchSeries2'],
+            ['series3', 'paletteSeries3', 'swatchSeries3'],
+            ['series4', 'paletteSeries4', 'swatchSeries4'],
+            ['series5', 'paletteSeries5', 'swatchSeries5'],
+            ['series6', 'paletteSeries6', 'swatchSeries6'],
+            ['accent', 'paletteAccent', 'swatchAccent'],
+            ['neutral', 'paletteNeutral', 'swatchNeutral'],
+            ['text', 'paletteText', 'swatchText'],
+            ['positive', 'palettePositive', 'swatchPositive'],
+            ['negative', 'paletteNegative', 'swatchNegative']
+        ];
+
+        var builtInPalettes = [];
+
+        document.addEventListener('DOMContentLoaded', function() {
+            loadSettings();
+            loadPaletteEditor();
+
+            for (var i = 0; i < PALETTE_FIELDS.length; i++) {
+                document.getElementById(PALETTE_FIELDS[i][1])
+                    .addEventListener('input', refreshPalettePreview);
+            }
+        });
+
+        function showAlert(message, type) {
+            var container = document.getElementById('alertContainer');
+            container.innerHTML = '<div class="alert ' + type + '">' + escapeHtml(message) + '</div>';
+            setTimeout(function() { container.innerHTML = ''; }, 5000);
+        }
+
+        function loadSettings() {
+            google.script.run
+                .withSuccessHandler(function(settings) {
+                    document.getElementById('loading').style.display = 'none';
+                    document.getElementById('settingsForm').style.display = 'block';
+
+                    document.getElementById('theme').value = settings.theme || 'modern';
+                    document.getElementById('chartSize').value = settings.chartSize || 'medium';
+                    document.getElementById('animations').checked = settings.animations !== false;
+                    document.getElementById('tooltips').checked = settings.tooltips !== false;
+                    document.getElementById('exportFormat').value = settings.exportFormat || 'png';
+                })
+                .withFailureHandler(function(error) {
+                    document.getElementById('loading').style.display = 'none';
+                    showAlert('Error loading settings: ' + error.message, 'error');
+                })
+                .getUserSettings();
+        }
+
+        function saveSettings() {
+            var newSettings = {
+                theme: document.getElementById('theme').value,
+                chartSize: document.getElementById('chartSize').value,
+                animations: document.getElementById('animations').checked,
+                tooltips: document.getElementById('tooltips').checked,
+                exportFormat: document.getElementById('exportFormat').value
+            };
+
+            var btn = document.getElementById('saveBtn');
+            btn.disabled = true;
+
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    btn.disabled = false;
+                    if (result.success) {
+                        showAlert('Settings saved.', 'success');
+                    } else {
+                        showAlert('Error saving settings: ' + result.error, 'error');
+                    }
+                })
+                .withFailureHandler(function(error) {
+                    btn.disabled = false;
+                    showAlert('Error saving settings: ' + error.message, 'error');
+                })
+                .updateUserSettings(newSettings);
+        }
+
+        /* ---------------- Brand palette ---------------- */
+
+        function loadPaletteEditor() {
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (!result || !result.success) return;
+                    builtInPalettes = result.palettes;
+                    var options = '';
+                    for (var i = 0; i < builtInPalettes.length; i++) {
+                        options += '<option value="' + i + '">' + escapeHtml(builtInPalettes[i].name) + '</option>';
+                    }
+                    document.getElementById('paletteStarter').innerHTML = options;
+                })
+                .withFailureHandler(function() {})
+                .getBuiltInPalettes();
+
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (!result || !result.success || !result.palette) return;
+                    fillPaletteForm(result.palette);
+                    if (result.warning) showAlert(result.warning, 'error');
+                })
+                .withFailureHandler(function(error) {
+                    showAlert('Could not read the saved palette: ' + error.message, 'error');
+                })
+                .getBrandPalette();
+        }
+
+        function loadStarterPalette() {
+            var index = parseInt(document.getElementById('paletteStarter').value, 10);
+            if (isNaN(index) || !builtInPalettes[index]) return;
+            fillPaletteForm(builtInPalettes[index]);
+            showAlert('Loaded "' + builtInPalettes[index].name + '" into the editor. Edit it, then save.', 'success');
+        }
+
+        function fillPaletteForm(palette) {
+            document.getElementById('paletteName').value = palette.name || '';
+            var series = palette.series || [];
+
+            for (var i = 0; i < PALETTE_FIELDS.length; i++) {
+                var slot = PALETTE_FIELDS[i][0];
+                var value = slot.indexOf('series') === 0
+                    ? (series[parseInt(slot.substring(6), 10) - 1] || '')
+                    : (palette[slot] || '');
+                document.getElementById(PALETTE_FIELDS[i][1]).value = value;
+            }
+            refreshPalettePreview();
+        }
+
+        function readPaletteForm() {
+            var palette = { name: document.getElementById('paletteName').value, series: [] };
+
+            for (var i = 0; i < PALETTE_FIELDS.length; i++) {
+                var slot = PALETTE_FIELDS[i][0];
+                var value = document.getElementById(PALETTE_FIELDS[i][1]).value;
+                if (slot.indexOf('series') === 0) palette.series.push(value);
+                else palette[slot] = value;
+            }
+            return palette;
+        }
+
+        function savePalette() {
+            var button = document.getElementById('savePaletteBtn');
+            button.disabled = true;
+
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    button.disabled = false;
+                    if (result.success) {
+                        fillPaletteForm(result.palette);
+                        showAlert(result.message, 'success');
+                    } else {
+                        showAlert(result.error, 'error');
+                    }
+                })
+                .withFailureHandler(function(error) {
+                    button.disabled = false;
+                    showAlert('Could not save the palette: ' + error.message, 'error');
+                })
+                .saveBrandPalette(readPaletteForm());
+        }
+
+        /* Preview only — the server validates and recomputes these when it draws. */
+
+        function normalizeHex(value) {
+            var match = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(String(value == null ? '' : value).trim());
+            if (!match) return null;
+            var hex = match[1].toLowerCase();
+            if (hex.length === 3) {
+                hex = hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2);
+            }
+            return '#' + hex;
+        }
+
+        function relativeLuminance(hex) {
+            var parts = [1, 3, 5].map(function(offset) {
+                var channel = parseInt(hex.substring(offset, offset + 2), 16) / 255;
+                return channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+            });
+            return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2];
+        }
+
+        function contrastRatio(hexA, hexB) {
+            var a = relativeLuminance(hexA);
+            var b = relativeLuminance(hexB);
+            return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        }
+
+        function labelColorOn(background, textColor) {
+            return contrastRatio(background, textColor) >= contrastRatio(background, '#ffffff')
+                ? textColor : '#ffffff';
+        }
+
+        function refreshPalettePreview() {
+            var textColor = normalizeHex(document.getElementById('paletteText').value) || '#202124';
+            var chips = '';
+
+            for (var i = 0; i < PALETTE_FIELDS.length; i++) {
+                var input = document.getElementById(PALETTE_FIELDS[i][1]);
+                var swatch = document.getElementById(PALETTE_FIELDS[i][2]);
+                var hex = normalizeHex(input.value);
+
+                swatch.style.background = hex || 'transparent';
+                swatch.title = hex ? hex : 'Not a hex colour';
+                input.style.borderColor = (!input.value.trim() || hex) ? '#dadce0' : '#d93025';
+
+                if (!hex) continue;
+                chips += '<span class="contrast-chip" style="background: ' + escapeHtml(hex) +
+                    '; color: ' + escapeHtml(labelColorOn(hex, textColor)) + '">' +
+                    escapeHtml(PALETTE_FIELDS[i][0]) + ' ' + escapeHtml(hex) + '</span>';
+            }
+
+            document.getElementById('contrastPreview').innerHTML = chips;
+        }
+    </script>
+</body>
+</html>

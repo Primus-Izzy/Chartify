@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <base target="_top">
+    <meta charset="utf-8">
+    <title>Chart Gallery</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #202124;
+            background-color: #fafafa;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 16px;
+        }
+
+        .header h1 { font-size: 18px; font-weight: 500; }
+
+        .container { padding: 16px; }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .stat-card {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 14px;
+            text-align: center;
+        }
+
+        .stat-number { font-size: 20px; font-weight: 500; color: #667eea; }
+        .stat-label { font-size: 11px; color: #5f6368; text-transform: uppercase; font-weight: 500; }
+
+        .section {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .section-header {
+            background: #f8f9fa;
+            padding: 12px 16px;
+            border-bottom: 1px solid #e0e0e0;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .chart-list { max-height: 320px; overflow-y: auto; }
+
+        .chart-item {
+            padding: 12px 16px;
+            border-bottom: 1px solid #f1f3f4;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .chart-item:last-child { border-bottom: none; }
+
+        .chart-title { font-weight: 500; color: #202124; }
+        .chart-meta { font-size: 12px; color: #5f6368; }
+
+        .chart-badge {
+            display: inline-block;
+            background: #ede7f6;
+            color: #673ab7;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 500;
+            margin-left: 6px;
+        }
+
+        .button {
+            background: #1a73e8;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        .button:hover { background: #1557b0; }
+
+        .button.secondary {
+            background: white;
+            color: #1a73e8;
+            border: 1px solid #dadce0;
+        }
+
+        .button.secondary:hover { background: #f8f9fa; }
+
+        .button.danger {
+            background: white;
+            color: #d93025;
+            border: 1px solid #dadce0;
+            padding: 6px 12px;
+        }
+
+        .button.danger:hover { background: #fce8e6; }
+
+        .alert {
+            padding: 12px 16px;
+            border-radius: 4px;
+            margin-bottom: 16px;
+        }
+
+        .alert.success { background: #e6f4ea; color: #137333; }
+        .alert.error { background: #fce8e6; color: #d93025; }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #5f6368;
+        }
+
+        .empty-state .icon { font-size: 32px; margin-bottom: 8px; }
+
+        .footer { text-align: right; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🖼️ Chart Gallery</h1>
+    </div>
+
+    <div class="container">
+        <div id="alertContainer"></div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-number" id="totalCharts">0</div>
+                <div class="stat-label">Saved Charts</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="exportsCount">0</div>
+                <div class="stat-label">Exports</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="lastUsed">Never</div>
+                <div class="stat-label">Last Used</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-header">
+                <span>Saved Charts</span>
+                <button class="button secondary" onclick="loadCharts()">Refresh</button>
+            </div>
+            <div class="chart-list" id="chartList">
+                <div class="empty-state">Loading charts...</div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <button class="button" onclick="google.script.host.close()">Close</button>
+        </div>
+    </div>
+
+    <script>
+        function escapeHtml(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            loadCharts();
+            loadAnalytics();
+        });
+
+        function showAlert(message, type) {
+            var container = document.getElementById('alertContainer');
+            container.innerHTML = '<div class="alert ' + type + '">' + escapeHtml(message) + '</div>';
+            setTimeout(function() { container.innerHTML = ''; }, 5000);
+        }
+
+        function loadAnalytics() {
+            google.script.run
+                .withSuccessHandler(function(analytics) {
+                    document.getElementById('totalCharts').textContent = analytics.totalCharts || 0;
+                    document.getElementById('exportsCount').textContent = analytics.exportsCount || 0;
+                    document.getElementById('lastUsed').textContent = analytics.lastUsed ?
+                        new Date(analytics.lastUsed).toLocaleDateString() : 'Never';
+                })
+                .withFailureHandler(function() {})
+                .getChartAnalytics();
+        }
+
+        function loadCharts() {
+            google.script.run
+                .withSuccessHandler(displayCharts)
+                .withFailureHandler(function(error) {
+                    document.getElementById('chartList').innerHTML =
+                        '<div class="empty-state">Could not load charts: ' + escapeHtml(error.message) + '</div>';
+                })
+                .getAllCharts();
+        }
+
+        function displayCharts(charts) {
+            var container = document.getElementById('chartList');
+
+            if (!charts || charts.length === 0) {
+                container.innerHTML =
+                    '<div class="empty-state">' +
+                        '<div class="icon">📊</div>' +
+                        '<div>No saved charts yet</div>' +
+                        '<div style="font-size: 12px; margin-top: 8px;">Create a chart from the Chart Builder sidebar and it will appear here.</div>' +
+                    '</div>';
+                return;
+            }
+
+            var html = '';
+            charts.forEach(function(chart) {
+                var created = chart.created ? new Date(chart.created).toLocaleString() : 'Unknown';
+                html += '<div class="chart-item">' +
+                    '<div>' +
+                        '<div class="chart-title">' + escapeHtml(chart.type) + ' chart' +
+                            '<span class="chart-badge">' + escapeHtml(chart.theme) + '</span>' +
+                        '</div>' +
+                        '<div class="chart-meta">Created: ' + escapeHtml(created) + ' • ID: ' + escapeHtml(chart.id) + '</div>' +
+                    '</div>' +
+                    '<button class="button danger" onclick="removeChart(\'' + escapeHtml(chart.id) + '\')">Delete</button>' +
+                '</div>';
+            });
+            container.innerHTML = html;
+        }
+
+        function removeChart(chartId) {
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (result.success) {
+                        showAlert('Chart deleted.', 'success');
+                        loadCharts();
+                        loadAnalytics();
+                    } else {
+                        showAlert('Error deleting chart: ' + result.error, 'error');
+                    }
+                })
+                .withFailureHandler(function(error) {
+                    showAlert('Error deleting chart: ' + error.message, 'error');
+                })
+                .deleteChart(chartId);
+        }
+    </script>
+</body>
+</html>

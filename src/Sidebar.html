@@ -396,6 +396,44 @@
             margin-bottom: 8px;
         }
 
+        .hint {
+            font-size: 12px;
+            color: #5f6368;
+            margin-bottom: 12px;
+        }
+
+        .shape-note {
+            background: #f8f9fa;
+            border: 1px solid #e0e0e0;
+            border-left: 3px solid #667eea;
+            border-radius: 4px;
+            padding: 10px 12px;
+            font-size: 12px;
+            color: #3c4043;
+            margin-bottom: 16px;
+        }
+
+        .palette-strip {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            font-size: 12px;
+            color: #3c4043;
+            margin-bottom: 12px;
+        }
+
+        .palette-strip .swatch {
+            width: 18px;
+            height: 18px;
+            border-radius: 3px;
+            border: 1px solid rgba(0,0,0,0.15);
+            display: inline-block;
+        }
+
+        .palette-name { font-weight: 500; }
+        .palette-hint { color: #5f6368; }
+
         .hidden {
             display: none !important;
         }
@@ -424,7 +462,7 @@
             </div>
             <div class="section-content">
                 <div class="form-group">
-                    <label>Data Range</label>
+                    <label for="rangeInput">Data Range</label>
                     <div class="range-selector">
                         <input type="text" id="rangeInput" placeholder="A1:D10 or select range in sheet">
                         <button class="button secondary" onclick="loadRangeData()">Load</button>
@@ -528,7 +566,8 @@
                     <div class="form-group">
                         <label>Color Palette</label>
                         <div class="color-picker">
-                            <div class="color-option selected" style="background: #1a73e8" data-color="blue"></div>
+                            <div class="color-option selected" id="brandColorOption" title="Saved brand palette" style="background: #174ea6" data-color="brand"></div>
+                            <div class="color-option" style="background: #1a73e8" data-color="blue"></div>
                             <div class="color-option" style="background: #34a853" data-color="green"></div>
                             <div class="color-option" style="background: #ea4335" data-color="red"></div>
                             <div class="color-option" style="background: #fbbc04" data-color="yellow"></div>
@@ -539,7 +578,7 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Chart Title</label>
+                    <label for="chartTitle">Chart Title</label>
                     <input type="text" id="chartTitle" placeholder="Enter chart title">
                 </div>
 
@@ -568,6 +607,70 @@
             </div>
         </div>
 
+        <!-- Sheet Charts: drawn as cells, not images -->
+        <div class="section">
+            <div class="section-header">
+                <span>🧱 Sheet Charts</span>
+            </div>
+            <div class="section-content">
+                <p class="hint">
+                    Chart types Google Sheets has no native editor for. They are drawn as coloured
+                    spreadsheet cells on a generated sheet — sized rows and columns, background colours,
+                    a merged title band and value labels. A cell-rendered chart, not an inserted image,
+                    and nothing leaves the spreadsheet.
+                </p>
+
+                <div class="form-group">
+                    <label for="cellChartType">Chart type</label>
+                    <select id="cellChartType">
+                        <option value="">Loading chart types...</option>
+                    </select>
+                </div>
+
+                <div class="shape-note" id="cellChartShape">Pick a chart type to see the data shape it needs.</div>
+
+                <div class="form-group">
+                    <label for="cellSourceRange">Data range</label>
+                    <input type="text" id="cellSourceRange" placeholder="A1:B7 — blank uses your selection">
+                </div>
+
+                <div class="form-group">
+                    <label for="cellTargetSheet">Draw onto sheet</label>
+                    <input type="text" id="cellTargetSheet" value="Chartify Chart" placeholder="Chartify Chart">
+                </div>
+
+                <div class="form-group">
+                    <label for="cellNumberFormat">Number format for labels</label>
+                    <select id="cellNumberFormat">
+                        <option value="General">Leave as the source cells (General)</option>
+                        <option value="0">Whole numbers — 0</option>
+                        <option value="0.0">One decimal — 0.0</option>
+                        <option value="0.00">Two decimals — 0.00</option>
+                        <option value="#,##0">Grouped — #,##0</option>
+                        <option value="#,##0.00">Grouped, two decimals — #,##0.00</option>
+                        <option value="custom">Custom...</option>
+                    </select>
+                </div>
+
+                <div class="form-group hidden" id="cellCustomFormatGroup">
+                    <label for="cellNumberFormatCustom">Custom number format</label>
+                    <input type="text" id="cellNumberFormatCustom" placeholder="e.g. 0.0 or #,##0">
+                </div>
+
+                <div class="form-group">
+                    <label for="cellChartTitle">Chart title</label>
+                    <input type="text" id="cellChartTitle" placeholder="Optional — defaults to type and range">
+                </div>
+
+                <div class="palette-strip" id="cellPaletteStrip">Reading the saved palette...</div>
+
+                <div class="button-group">
+                    <button class="button" id="renderCellChartBtn" onclick="renderCellChart()">Draw into sheet</button>
+                    <button class="button secondary" onclick="loadBrandPaletteStrip()">Refresh palette</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Actions Section -->
         <div class="section">
             <div class="section-header">
@@ -585,7 +688,7 @@
 
                 <div class="export-section">
                     <div class="form-group">
-                        <label>Export Format</label>
+                        <label for="exportFormat">Export Format</label>
                         <select id="exportFormat">
                             <option value="png">PNG Image</option>
                             <option value="svg">SVG Vector</option>
@@ -593,7 +696,7 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Image Size</label>
+                        <label for="imageSize">Image Size</label>
                         <select id="imageSize">
                             <option value="small">Small (400x300)</option>
                             <option value="medium" selected>Medium (800x600)</option>
@@ -619,9 +722,10 @@
         let currentData = null;
         let currentChart = null;
         let selectedChartType = null;
+        let brandPalette = null;
         let chartConfig = {
             theme: 'modern',
-            color: 'blue',
+            color: 'brand',
             title: '',
             showLegend: true,
             showTooltips: true,
@@ -629,10 +733,15 @@
             showLabels: true
         };
 
+        // Chart types Chartify draws as cells on a sheet, loaded from the server
+        let cellChartTypes = [];
+
         // Initialize the sidebar
         document.addEventListener('DOMContentLoaded', function() {
             loadSelectedData();
             setupEventListeners();
+            loadCellChartTypes();
+            loadBrandPaletteStrip();
         });
 
         function setupEventListeners() {
@@ -682,6 +791,139 @@
                 chartConfig.showLabels = this.checked;
                 updatePreview();
             });
+
+            // Sheet charts
+            document.getElementById('cellChartType').addEventListener('change', updateCellChartShape);
+
+            document.getElementById('cellNumberFormat').addEventListener('change', function() {
+                document.getElementById('cellCustomFormatGroup')
+                    .classList.toggle('hidden', this.value !== 'custom');
+            });
+        }
+
+        /* ---------------- Sheet charts drawn as cells ---------------- */
+
+        function loadCellChartTypes() {
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (!result || !result.success) {
+                        document.getElementById('cellChartShape').textContent =
+                            'Could not load the chart types.';
+                        return;
+                    }
+                    cellChartTypes = result.types;
+                    var options = '';
+                    for (var i = 0; i < cellChartTypes.length; i++) {
+                        options += '<option value="' + escapeHtml(cellChartTypes[i].id) + '">' +
+                            escapeHtml(cellChartTypes[i].name) + '</option>';
+                    }
+                    document.getElementById('cellChartType').innerHTML = options;
+                    updateCellChartShape();
+                })
+                .withFailureHandler(function(error) {
+                    document.getElementById('cellChartShape').textContent =
+                        'Could not load the chart types: ' + ((error && error.message) || 'unknown error');
+                })
+                .getCellChartTypes();
+        }
+
+        function updateCellChartShape() {
+            var chosenId = document.getElementById('cellChartType').value;
+            var note = document.getElementById('cellChartShape');
+            var chosen = null;
+
+            for (var i = 0; i < cellChartTypes.length; i++) {
+                if (cellChartTypes[i].id === chosenId) chosen = cellChartTypes[i];
+            }
+
+            if (!chosen) {
+                note.textContent = 'Pick a chart type to see the data shape it needs.';
+                return;
+            }
+
+            note.innerHTML =
+                '<strong>Data shape:</strong> ' + escapeHtml(chosen.shape) +
+                '<br><strong>What gets drawn:</strong> ' + escapeHtml(chosen.draws);
+        }
+
+        function loadBrandPaletteStrip() {
+            var strip = document.getElementById('cellPaletteStrip');
+
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (!result || !result.success || !result.palette) {
+                        strip.textContent = 'Could not read the saved palette' +
+                            (result && result.error ? ': ' + result.error : '.');
+                        return;
+                    }
+
+                    var palette = result.palette;
+                    brandPalette = palette;
+
+                    // The saved palette also colours the charts rendered in this sidebar,
+                    // so an exported PNG carries the same brand colours as a sheet chart.
+                    var brandOption = document.getElementById('brandColorOption');
+                    if (brandOption && palette.series.length) {
+                        brandOption.style.background = 'linear-gradient(135deg, ' +
+                            palette.series[0] + ' 0%, ' +
+                            palette.series[palette.series.length - 1] + ' 100%)';
+                    }
+                    if (currentChart) updatePreview();
+
+                    var markup = '<span class="palette-name">' + escapeHtml(palette.name) + '</span>';
+                    for (var i = 0; i < palette.series.length; i++) {
+                        markup += '<span class="swatch" title="' + escapeHtml(palette.series[i]) +
+                            '" style="background: ' + escapeHtml(palette.series[i]) + '"></span>';
+                    }
+                    markup += '<span class="palette-hint">' +
+                        (result.isCustom ? 'Edit it in Chartify → Settings.' : 'A starting point — edit it in Chartify → Settings.') +
+                        '</span>';
+                    strip.innerHTML = markup;
+                })
+                .withFailureHandler(function() {
+                    strip.textContent = 'Could not read the saved palette.';
+                })
+                .getBrandPalette();
+        }
+
+        function renderCellChart() {
+            var chartType = document.getElementById('cellChartType').value;
+            if (!chartType) {
+                showAlert('Choose a chart type first.', 'error');
+                return;
+            }
+
+            var formatChoice = document.getElementById('cellNumberFormat').value;
+            var numberFormat = formatChoice === 'custom'
+                ? document.getElementById('cellNumberFormatCustom').value
+                : formatChoice;
+
+            var button = document.getElementById('renderCellChartBtn');
+            button.disabled = true;
+            showAlert('Drawing the chart into the sheet...', 'info');
+
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    button.disabled = false;
+                    if (result && result.success) {
+                        showAlert(result.message, 'success');
+                    } else if (result && result.cancelled) {
+                        showAlert(result.message || 'Nothing was drawn.', 'info');
+                    } else {
+                        showAlert((result && result.error) || 'The chart could not be drawn.', 'error');
+                    }
+                })
+                .withFailureHandler(function(error) {
+                    button.disabled = false;
+                    showAlert('Could not draw the chart: ' + ((error && error.message) || 'unknown error'), 'error');
+                })
+                .buildCellChart({
+                    chartType: chartType,
+                    sourceRange: document.getElementById('cellSourceRange').value,
+                    targetSheet: document.getElementById('cellTargetSheet').value,
+                    numberFormat: numberFormat,
+                    title: document.getElementById('cellChartTitle').value
+                });
         }
 
         function loadSelectedData() {
@@ -1126,6 +1368,145 @@
                 .text(d => d.data.name);
         }
 
+        // Stages are drawn as horizontal bars ordered top to bottom, each one the
+        // stage's own value. Nothing is scaled or invented.
+        function createFunnelChart(canvas) {
+            const ctx = canvas.getContext('2d');
+
+            const labels = currentData.data.map(row => String(row[0] == null ? '' : row[0]));
+            const values = currentData.data.map(row => parseFloat(row[1]) || 0);
+
+            currentChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: chartConfig.title || currentData.headers[1] || 'Value',
+                        data: values,
+                        backgroundColor: getColorPalette(values.length, 0.85),
+                        borderColor: getColorPalette(1, 1)[0],
+                        borderWidth: 1
+                    }]
+                },
+                options: getChartOptions('funnel')
+            });
+
+            canvas.style.display = 'block';
+        }
+
+        // Each bar spans from the running total before the change to the running
+        // total after it, so the bars step up and down from the user's own values.
+        function createWaterfallChart(canvas) {
+            const ctx = canvas.getContext('2d');
+            const direction = getDirectionColors();
+
+            const labels = [];
+            const spans = [];
+            const colors = [];
+            let running = 0;
+
+            currentData.data.forEach(row => {
+                const change = parseFloat(row[1]) || 0;
+                const start = running;
+                running += change;
+                labels.push(String(row[0] == null ? '' : row[0]));
+                spans.push([start, running]);
+                colors.push(change >= 0 ? direction.positive : direction.negative);
+            });
+
+            currentChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: chartConfig.title || currentData.headers[1] || 'Change',
+                        data: spans,
+                        backgroundColor: colors,
+                        borderColor: colors,
+                        borderWidth: 1
+                    }]
+                },
+                options: getChartOptions('waterfall')
+            });
+
+            canvas.style.display = 'block';
+        }
+
+        // Every column except the last is a level of the hierarchy; the last column
+        // is the value. With two columns that is a single ring.
+        function createSunburstChart(container) {
+            const width = 300;
+            const height = 280;
+            const radius = Math.min(width, height) / 2;
+
+            d3.select(container).selectAll('*').remove();
+
+            const svg = d3.select(container)
+                .append('svg')
+                .attr('width', width)
+                .attr('height', height)
+                .append('g')
+                .attr('transform', 'translate(' + (width / 2) + ',' + (height / 2) + ')');
+
+            const valueIndex = currentData.headers.length - 1;
+            const root = { name: 'root', children: [] };
+
+            currentData.data.forEach(row => {
+                let node = root;
+                for (let level = 0; level < valueIndex; level++) {
+                    const name = String(row[level] == null ? '' : row[level]).trim() || '(blank)';
+                    let child = node.children.filter(c => c.name === name)[0];
+                    if (!child) {
+                        child = { name: name, children: [] };
+                        node.children.push(child);
+                    }
+                    node = child;
+                }
+                node.value = (node.value || 0) + (parseFloat(row[valueIndex]) || 0);
+            });
+
+            const hierarchy = d3.hierarchy(root)
+                .sum(d => d.value || 0)
+                .sort((a, b) => b.value - a.value);
+
+            d3.partition().size([2 * Math.PI, radius])(hierarchy);
+
+            const arc = d3.arc()
+                .startAngle(d => d.x0)
+                .endAngle(d => d.x1)
+                .innerRadius(d => d.y0)
+                .outerRadius(d => d.y1);
+
+            const colors = getColorPalette(Math.max(1, root.children.length), 0.9);
+            const segments = hierarchy.descendants().filter(d => d.depth > 0);
+
+            const topIndex = function(d) {
+                let top = d;
+                while (top.depth > 1) top = top.parent;
+                return root.children.indexOf(top.data);
+            };
+
+            svg.selectAll('path')
+                .data(segments)
+                .join('path')
+                .attr('d', arc)
+                .attr('fill', d => colors[Math.max(0, topIndex(d)) % colors.length])
+                .attr('fill-opacity', d => Math.max(0.55, 1 - (d.depth - 1) * 0.2))
+                .attr('stroke', '#fff');
+
+            if (chartConfig.showLabels) {
+                svg.selectAll('text')
+                    .data(segments.filter(d => (d.x1 - d.x0) > 0.25))
+                    .join('text')
+                    .attr('transform', d => 'translate(' + arc.centroid(d) + ')')
+                    .attr('text-anchor', 'middle')
+                    .attr('dy', '0.35em')
+                    .style('font-size', '11px')
+                    .style('fill', '#202124')
+                    .text(d => d.data.name);
+            }
+        }
+
         // Chart helper functions
         function getChartOptions(type) {
             const baseOptions = {
@@ -1159,11 +1540,33 @@
                 };
             }
 
+            if (type === 'funnel') {
+                baseOptions.indexAxis = 'y';
+                baseOptions.plugins.legend.display = false;
+                baseOptions.scales = { x: { beginAtZero: true } };
+            }
+
+            if (type === 'waterfall') {
+                baseOptions.plugins.legend.display = false;
+            }
+
             return baseOptions;
+        }
+
+        // Positive/negative colours for the charts that show direction. They come
+        // from the saved brand palette when one has been read from the server.
+        function getDirectionColors() {
+            return {
+                positive: brandPalette && brandPalette.positive ? brandPalette.positive : '#188038',
+                negative: brandPalette && brandPalette.negative ? brandPalette.negative : '#c5221f'
+            };
         }
 
         function getColorPalette(count, alpha = 1) {
             const palettes = {
+                brand: brandPalette && brandPalette.series && brandPalette.series.length
+                    ? brandPalette.series.slice()
+                    : ['#1a73e8', '#12b5cb', '#7cb342', '#f9ab00', '#e8710a', '#a142f4'],
                 blue: ['#1a73e8', '#4285f4', '#34a853', '#fbbc04', '#ea4335', '#9c27b0'],
                 green: ['#34a853', '#137333', '#0d652d', '#1e8e3e', '#81c995', '#c8e6c9'],
                 red: ['#ea4335', '#d93025', '#b52d07', '#f28b82', '#f8bbd9', '#fce8e6'],
@@ -1172,7 +1575,7 @@
                 orange: ['#ff9800', '#f57c00', '#e65100', '#ffb74d', '#ffcc02', '#fff3e0']
             };
 
-            const selectedPalette = palettes[chartConfig.color] || palettes.blue;
+            const selectedPalette = palettes[chartConfig.color] || palettes.brand;
             const colors = [];
             
             for (let i = 0; i < count; i++) {
@@ -1199,13 +1602,16 @@
                 currentChart.options.plugins.tooltip.enabled = chartConfig.showTooltips;
                 currentChart.options.animation.duration = chartConfig.enableAnimations ? 1000 : 0;
                 
-                // Update colors
-                const newColors = getColorPalette(currentChart.data.datasets.length, 0.8);
-                currentChart.data.datasets.forEach((dataset, index) => {
-                    dataset.backgroundColor = newColors[index] || newColors[0];
-                    dataset.borderColor = getColorPalette(1, 1)[0];
-                });
-                
+                // Update colors. Funnel and waterfall colour every bar individually
+                // (per stage, and by direction), so their colours are left alone.
+                if (selectedChartType !== 'funnel' && selectedChartType !== 'waterfall') {
+                    const newColors = getColorPalette(currentChart.data.datasets.length, 0.8);
+                    currentChart.data.datasets.forEach((dataset, index) => {
+                        dataset.backgroundColor = newColors[index] || newColors[0];
+                        dataset.borderColor = getColorPalette(1, 1)[0];
+                    });
+                }
+
                 currentChart.update();
             }
         }
@@ -1271,10 +1677,17 @@
         }
 
         function exportToGoogleSheets(imageData) {
+            // Pass the chart actually on screen; the server records a config for it
+            // rather than looking up an ID that never existed.
+            const meta = {
+                chartType: selectedChartType,
+                options: chartConfig
+            };
+
             google.script.run
                 .withSuccessHandler(function(result) {
                     if (result.success) {
-                        showAlert('Chart exported successfully to Google Drive!', 'success');
+                        showAlert('Chart exported to the "Chartify Exports" folder in Google Drive.', 'success');
                         
                         // Update analytics
                         google.script.run.updateAnalytics('export_chart', selectedChartType);
@@ -1286,7 +1699,7 @@
                     console.error('Export error:', error);
                     showAlert('Error exporting chart', 'error');
                 })
-                .exportChartImage('temp_chart_id', imageData);
+                .exportChartImage(null, imageData, meta);
         }
 
         function showAlert(message, type) {
@@ -1297,7 +1710,7 @@
             alert.className = `alert ${type}`;
             alert.innerHTML = `
                 <span>${getAlertIcon(type)}</span>
-                <span>${message}</span>
+                <span>${escapeHtml(message)}</span>
             `;
             
             document.querySelector('.container').insertBefore(alert, document.querySelector('.container').firstChild);
@@ -1309,6 +1722,8 @@
                 }
             }, 5000);
         }
+
+        function escapeHtml(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 
         function getAlertIcon(type) {
             const icons = {
