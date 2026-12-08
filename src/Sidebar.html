@@ -1,0 +1,1324 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <base target="_top">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chartify - Chart Builder</title>
+    
+    <!-- Include Chart.js and D3.js for advanced charting -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.2.1/dist/chart.umd.js"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/d3-sankey@0.12.3/dist/d3-sankey.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/wordcloud@1.2.2/src/wordcloud2.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Google Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #202124;
+            background-color: #fafafa;
+            overflow-x: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 16px;
+            border-bottom: 1px solid #e0e0e0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header h1 {
+            font-size: 18px;
+            font-weight: 500;
+            margin: 0;
+            display: flex;
+            align-items: center;
+        }
+
+        .header .icon {
+            width: 20px;
+            height: 20px;
+            margin-right: 8px;
+            background: white;
+            border-radius: 4px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #667eea;
+            font-weight: bold;
+        }
+
+        .container {
+            padding: 16px;
+            max-width: 100%;
+        }
+
+        .section {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .section-header {
+            background: #f8f9fa;
+            padding: 12px 16px;
+            border-bottom: 1px solid #e0e0e0;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .section-content {
+            padding: 16px;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-group:last-child {
+            margin-bottom: 0;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 500;
+            color: #3c4043;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #dadce0;
+            border-radius: 4px;
+            font-size: 14px;
+            font-family: inherit;
+            background: white;
+            transition: border-color 0.2s;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #1a73e8;
+            box-shadow: 0 0 0 1px #1a73e8;
+        }
+
+        .button {
+            background: #1a73e8;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            min-height: 36px;
+        }
+
+        .button:hover {
+            background: #1557b0;
+        }
+
+        .button:disabled {
+            background: #f1f3f4;
+            color: #5f6368;
+            cursor: not-allowed;
+        }
+
+        .button.secondary {
+            background: white;
+            color: #1a73e8;
+            border: 1px solid #dadce0;
+        }
+
+        .button.secondary:hover {
+            background: #f8f9fa;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .chart-types {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .chart-type {
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: white;
+        }
+
+        .chart-type:hover {
+            border-color: #1a73e8;
+            background: #f8f9ff;
+        }
+
+        .chart-type.selected {
+            border-color: #1a73e8;
+            background: #e8f0fe;
+        }
+
+        .chart-type .icon {
+            width: 32px;
+            height: 32px;
+            margin: 0 auto 8px;
+            background: #f1f3f4;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+        }
+
+        .chart-type.selected .icon {
+            background: #1a73e8;
+            color: white;
+        }
+
+        .chart-type .name {
+            font-size: 12px;
+            font-weight: 500;
+            color: #3c4043;
+        }
+
+        .chart-preview {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 16px;
+            margin: 16px 0;
+            min-height: 300px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .preview-placeholder {
+            text-align: center;
+            color: #5f6368;
+        }
+
+        .preview-placeholder .icon {
+            width: 48px;
+            height: 48px;
+            margin: 0 auto 12px;
+            background: #f1f3f4;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+
+        .loading {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+        }
+
+        .spinner {
+            width: 24px;
+            height: 24px;
+            border: 2px solid #f1f3f4;
+            border-top: 2px solid #1a73e8;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 8px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .alert {
+            padding: 12px 16px;
+            border-radius: 4px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .alert.success {
+            background: #e8f5e8;
+            border: 1px solid #c3e6c3;
+            color: #137333;
+        }
+
+        .alert.error {
+            background: #fce8e6;
+            border: 1px solid #f9ab00;
+            color: #d93025;
+        }
+
+        .alert.info {
+            background: #e8f0fe;
+            border: 1px solid #aecbfa;
+            color: #1a73e8;
+        }
+
+        .data-info {
+            background: #f8f9fa;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px;
+            padding: 12px;
+            margin-bottom: 16px;
+            font-size: 13px;
+        }
+
+        .data-info strong {
+            color: #1a73e8;
+        }
+
+        .customization-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        .color-picker {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+        }
+
+        .color-option {
+            width: 32px;
+            height: 32px;
+            border-radius: 4px;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .color-option:hover,
+        .color-option.selected {
+            border-color: #1a73e8;
+            transform: scale(1.1);
+        }
+
+        .range-selector {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .range-selector input {
+            flex: 1;
+        }
+
+        .theme-selector {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .theme-option {
+            padding: 8px;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px;
+            text-align: center;
+            cursor: pointer;
+            font-size: 12px;
+            background: white;
+            transition: all 0.2s;
+        }
+
+        .theme-option:hover,
+        .theme-option.selected {
+            border-color: #1a73e8;
+            background: #e8f0fe;
+        }
+
+        #chartCanvas {
+            width: 100%;
+            height: 100%;
+            max-height: 280px;
+        }
+
+        .export-section {
+            border-top: 1px solid #e0e0e0;
+            margin-top: 16px;
+            padding-top: 16px;
+        }
+
+        .tips {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 4px;
+            padding: 12px;
+            margin-top: 16px;
+            font-size: 13px;
+            color: #856404;
+        }
+
+        .tips strong {
+            display: block;
+            margin-bottom: 8px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1><span class="icon">📊</span>Chart Builder</h1>
+    </div>
+
+    <div class="container">
+        <!-- Data Selection Section -->
+        <div class="section">
+            <div class="section-header">
+                <span>📋 Data Selection</span>
+                <button class="button secondary" onclick="loadSelectedData()">Refresh Data</button>
+            </div>
+            <div class="section-content">
+                <div class="form-group">
+                    <label>Data Range</label>
+                    <div class="range-selector">
+                        <input type="text" id="rangeInput" placeholder="A1:D10 or select range in sheet">
+                        <button class="button secondary" onclick="loadRangeData()">Load</button>
+                    </div>
+                </div>
+                
+                <div id="dataInfo" class="data-info hidden">
+                    <div><strong>Range:</strong> <span id="rangeDisplay"></span></div>
+                    <div><strong>Rows:</strong> <span id="rowCount"></span> | <strong>Columns:</strong> <span id="colCount"></span></div>
+                    <div><strong>Headers:</strong> <span id="headersDisplay"></span></div>
+                </div>
+
+                <div class="button-group">
+                    <button class="button" onclick="loadSelectedData()">Use Selected Range</button>
+                    <button class="button secondary" onclick="showSampleData()">Use Sample Data</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chart Type Selection -->
+        <div class="section">
+            <div class="section-header">
+                <span>📊 Chart Type</span>
+            </div>
+            <div class="section-content">
+                <div class="chart-types">
+                    <div class="chart-type" data-type="sankey">
+                        <div class="icon">🌊</div>
+                        <div class="name">Sankey</div>
+                    </div>
+                    <div class="chart-type" data-type="sunburst">
+                        <div class="icon">☀️</div>
+                        <div class="name">Sunburst</div>
+                    </div>
+                    <div class="chart-type" data-type="treemap">
+                        <div class="icon">🗂️</div>
+                        <div class="name">Treemap</div>
+                    </div>
+                    <div class="chart-type" data-type="wordcloud">
+                        <div class="icon">💭</div>
+                        <div class="name">Word Cloud</div>
+                    </div>
+                    <div class="chart-type" data-type="bubble">
+                        <div class="icon">🫧</div>
+                        <div class="name">Bubble</div>
+                    </div>
+                    <div class="chart-type" data-type="radar">
+                        <div class="icon">📡</div>
+                        <div class="name">Radar</div>
+                    </div>
+                    <div class="chart-type" data-type="waterfall">
+                        <div class="icon">💧</div>
+                        <div class="name">Waterfall</div>
+                    </div>
+                    <div class="chart-type" data-type="funnel">
+                        <div class="icon">🔽</div>
+                        <div class="name">Funnel</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chart Preview -->
+        <div class="section" id="previewSection" style="display: none;">
+            <div class="section-header">
+                <span>👁️ Preview</span>
+                <button class="button secondary" onclick="refreshPreview()">Refresh</button>
+            </div>
+            <div class="section-content">
+                <div class="chart-preview">
+                    <div class="preview-placeholder">
+                        <div class="icon">📊</div>
+                        <div>Select data and chart type to see preview</div>
+                    </div>
+                    <canvas id="chartCanvas"></canvas>
+                    <div id="d3Chart"></div>
+                    <div class="loading" id="loadingSpinner">
+                        <div class="spinner"></div>
+                        <div>Generating chart...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Customization Options -->
+        <div class="section" id="customizationSection" style="display: none;">
+            <div class="section-header">
+                <span>🎨 Customization</span>
+            </div>
+            <div class="section-content">
+                <div class="customization-grid">
+                    <div class="form-group">
+                        <label>Theme</label>
+                        <div class="theme-selector">
+                            <div class="theme-option selected" data-theme="modern">Modern</div>
+                            <div class="theme-option" data-theme="classic">Classic</div>
+                            <div class="theme-option" data-theme="dark">Dark</div>
+                            <div class="theme-option" data-theme="minimal">Minimal</div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Color Palette</label>
+                        <div class="color-picker">
+                            <div class="color-option selected" style="background: #1a73e8" data-color="blue"></div>
+                            <div class="color-option" style="background: #34a853" data-color="green"></div>
+                            <div class="color-option" style="background: #ea4335" data-color="red"></div>
+                            <div class="color-option" style="background: #fbbc04" data-color="yellow"></div>
+                            <div class="color-option" style="background: #9c27b0" data-color="purple"></div>
+                            <div class="color-option" style="background: #ff9800" data-color="orange"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Chart Title</label>
+                    <input type="text" id="chartTitle" placeholder="Enter chart title">
+                </div>
+
+                <div class="customization-grid">
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="showLegend" checked> Show Legend
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="showTooltips" checked> Show Tooltips
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="enableAnimations" checked> Enable Animations
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label>
+                            <input type="checkbox" id="showLabels" checked> Show Labels
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Actions Section -->
+        <div class="section">
+            <div class="section-header">
+                <span>🚀 Actions</span>
+            </div>
+            <div class="section-content">
+                <div class="button-group">
+                    <button class="button" onclick="generateChart()" id="generateBtn" disabled>
+                        Generate Chart
+                    </button>
+                    <button class="button secondary" onclick="exportChart()" id="exportBtn" disabled>
+                        Export as Image
+                    </button>
+                </div>
+
+                <div class="export-section">
+                    <div class="form-group">
+                        <label>Export Format</label>
+                        <select id="exportFormat">
+                            <option value="png">PNG Image</option>
+                            <option value="svg">SVG Vector</option>
+                            <option value="pdf">PDF Document</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Image Size</label>
+                        <select id="imageSize">
+                            <option value="small">Small (400x300)</option>
+                            <option value="medium" selected>Medium (800x600)</option>
+                            <option value="large">Large (1200x900)</option>
+                            <option value="xlarge">Extra Large (1600x1200)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="tips">
+                    <strong>💡 Tips:</strong>
+                    • Select your data range first, then choose a chart type<br>
+                    • Different chart types require different data structures<br>
+                    • Use sample data to test chart types before using your own data<br>
+                    • Exported charts are saved to your Google Drive
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let currentData = null;
+        let currentChart = null;
+        let selectedChartType = null;
+        let chartConfig = {
+            theme: 'modern',
+            color: 'blue',
+            title: '',
+            showLegend: true,
+            showTooltips: true,
+            enableAnimations: true,
+            showLabels: true
+        };
+
+        // Initialize the sidebar
+        document.addEventListener('DOMContentLoaded', function() {
+            loadSelectedData();
+            setupEventListeners();
+        });
+
+        function setupEventListeners() {
+            // Chart type selection
+            document.querySelectorAll('.chart-type').forEach(element => {
+                element.addEventListener('click', function() {
+                    selectChartType(this.dataset.type);
+                });
+            });
+
+            // Theme selection
+            document.querySelectorAll('.theme-option').forEach(element => {
+                element.addEventListener('click', function() {
+                    selectTheme(this.dataset.theme);
+                });
+            });
+
+            // Color selection
+            document.querySelectorAll('.color-option').forEach(element => {
+                element.addEventListener('click', function() {
+                    selectColor(this.dataset.color);
+                });
+            });
+
+            // Customization inputs
+            document.getElementById('chartTitle').addEventListener('input', function() {
+                chartConfig.title = this.value;
+                updatePreview();
+            });
+
+            document.getElementById('showLegend').addEventListener('change', function() {
+                chartConfig.showLegend = this.checked;
+                updatePreview();
+            });
+
+            document.getElementById('showTooltips').addEventListener('change', function() {
+                chartConfig.showTooltips = this.checked;
+                updatePreview();
+            });
+
+            document.getElementById('enableAnimations').addEventListener('change', function() {
+                chartConfig.enableAnimations = this.checked;
+                updatePreview();
+            });
+
+            document.getElementById('showLabels').addEventListener('change', function() {
+                chartConfig.showLabels = this.checked;
+                updatePreview();
+            });
+        }
+
+        function loadSelectedData() {
+            showAlert('Loading selected data...', 'info');
+            
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (result.success) {
+                        currentData = result;
+                        displayDataInfo(result);
+                        enableGenerateButton();
+                        showAlert('Data loaded successfully!', 'success');
+                    } else {
+                        showAlert(result.error || 'Failed to load data', 'error');
+                        showSampleData();
+                    }
+                })
+                .withFailureHandler(function(error) {
+                    console.error('Error loading data:', error);
+                    showAlert('Error loading data. Using sample data instead.', 'error');
+                    showSampleData();
+                })
+                .getSelectedData();
+        }
+
+        function loadRangeData() {
+            const rangeInput = document.getElementById('rangeInput').value.trim();
+            if (!rangeInput) {
+                showAlert('Please enter a valid range (e.g., A1:D10)', 'error');
+                return;
+            }
+
+            showAlert('Loading range data...', 'info');
+            
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (result.success) {
+                        currentData = result;
+                        displayDataInfo(result);
+                        enableGenerateButton();
+                        showAlert('Range data loaded successfully!', 'success');
+                    } else {
+                        showAlert(result.error || 'Failed to load range data', 'error');
+                    }
+                })
+                .withFailureHandler(function(error) {
+                    console.error('Error loading range data:', error);
+                    showAlert('Error loading range data', 'error');
+                })
+                .getDataFromRange(rangeInput);
+        }
+
+        function showSampleData() {
+            if (!selectedChartType) {
+                showAlert('Please select a chart type first', 'info');
+                return;
+            }
+
+            google.script.run
+                .withSuccessHandler(function(sampleData) {
+                    currentData = {
+                        success: true,
+                        headers: sampleData.headers,
+                        data: sampleData.data,
+                        rangeInfo: {
+                            sheet: 'Sample Data',
+                            range: 'Sample',
+                            numRows: sampleData.data.length + 1,
+                            numCols: sampleData.headers.length
+                        }
+                    };
+                    displayDataInfo(currentData);
+                    enableGenerateButton();
+                    showAlert('Sample data loaded for ' + selectedChartType + ' chart', 'success');
+                })
+                .withFailureHandler(function(error) {
+                    console.error('Error loading sample data:', error);
+                    showAlert('Error loading sample data', 'error');
+                })
+                .getSampleData(selectedChartType);
+        }
+
+        function selectChartType(chartType) {
+            // Update UI
+            document.querySelectorAll('.chart-type').forEach(el => {
+                el.classList.remove('selected');
+            });
+            document.querySelector(`[data-type="${chartType}"]`).classList.add('selected');
+            
+            selectedChartType = chartType;
+            
+            // Show sections
+            document.getElementById('previewSection').style.display = 'block';
+            document.getElementById('customizationSection').style.display = 'block';
+            
+            // Enable buttons if data is available
+            if (currentData && currentData.success) {
+                enableGenerateButton();
+            }
+
+            showAlert(`${chartType.charAt(0).toUpperCase() + chartType.slice(1)} chart selected`, 'info');
+        }
+
+        function selectTheme(theme) {
+            document.querySelectorAll('.theme-option').forEach(el => {
+                el.classList.remove('selected');
+            });
+            document.querySelector(`[data-theme="${theme}"]`).classList.add('selected');
+            
+            chartConfig.theme = theme;
+            updatePreview();
+        }
+
+        function selectColor(color) {
+            document.querySelectorAll('.color-option').forEach(el => {
+                el.classList.remove('selected');
+            });
+            document.querySelector(`[data-color="${color}"]`).classList.add('selected');
+            
+            chartConfig.color = color;
+            updatePreview();
+        }
+
+        function displayDataInfo(data) {
+            if (!data || !data.success) return;
+
+            const dataInfoEl = document.getElementById('dataInfo');
+            document.getElementById('rangeDisplay').textContent = data.rangeInfo.range;
+            document.getElementById('rowCount').textContent = data.rangeInfo.numRows - 1;
+            document.getElementById('colCount').textContent = data.rangeInfo.numCols;
+            document.getElementById('headersDisplay').textContent = data.headers.join(', ');
+            
+            dataInfoEl.classList.remove('hidden');
+            dataInfoEl.classList.add('fade-in');
+        }
+
+        function enableGenerateButton() {
+            if (currentData && currentData.success && selectedChartType) {
+                document.getElementById('generateBtn').disabled = false;
+            }
+        }
+
+        function generateChart() {
+            if (!currentData || !selectedChartType) {
+                showAlert('Please select data and chart type first', 'error');
+                return;
+            }
+
+            // Show loading
+            document.getElementById('loadingSpinner').style.display = 'block';
+            document.querySelector('.preview-placeholder').style.display = 'none';
+
+            // Validate data for selected chart type
+            google.script.run
+                .withSuccessHandler(function(validation) {
+                    if (validation.isValid) {
+                        createChart();
+                    } else {
+                        document.getElementById('loadingSpinner').style.display = 'none';
+                        document.querySelector('.preview-placeholder').style.display = 'flex';
+                        showAlert(validation.error || validation.messages.join(', '), 'error');
+                    }
+                })
+                .withFailureHandler(function(error) {
+                    document.getElementById('loadingSpinner').style.display = 'none';
+                    document.querySelector('.preview-placeholder').style.display = 'flex';
+                    console.error('Validation error:', error);
+                    showAlert('Error validating data', 'error');
+                })
+                .validateDataForChart(selectedChartType, currentData);
+        }
+
+        function createChart() {
+            const canvas = document.getElementById('chartCanvas');
+            const d3Container = document.getElementById('d3Chart');
+            
+            // Clear previous charts
+            if (currentChart) {
+                currentChart.destroy();
+            }
+            d3Container.innerHTML = '';
+
+            try {
+                switch (selectedChartType) {
+                    case 'sankey':
+                        createSankeyChart(d3Container);
+                        break;
+                    case 'sunburst':
+                        createSunburstChart(d3Container);
+                        break;
+                    case 'treemap':
+                        createTreemapChart(d3Container);
+                        break;
+                    case 'wordcloud':
+                        createWordCloud(d3Container);
+                        break;
+                    case 'bubble':
+                        createBubbleChart(canvas);
+                        break;
+                    case 'radar':
+                        createRadarChart(canvas);
+                        break;
+                    case 'waterfall':
+                        createWaterfallChart(canvas);
+                        break;
+                    case 'funnel':
+                        createFunnelChart(canvas);
+                        break;
+                    default:
+                        throw new Error('Unsupported chart type');
+                }
+
+                document.getElementById('loadingSpinner').style.display = 'none';
+                document.getElementById('exportBtn').disabled = false;
+                showAlert('Chart generated successfully!', 'success');
+
+            } catch (error) {
+                console.error('Error creating chart:', error);
+                document.getElementById('loadingSpinner').style.display = 'none';
+                document.querySelector('.preview-placeholder').style.display = 'flex';
+                showAlert('Error creating chart: ' + error.message, 'error');
+            }
+        }
+
+        // Chart creation functions
+        function createBubbleChart(canvas) {
+            const ctx = canvas.getContext('2d');
+            
+            const data = currentData.data.map(row => ({
+                x: parseFloat(row[0]) || 0,
+                y: parseFloat(row[1]) || 0,
+                r: Math.sqrt(parseFloat(row[2]) || 0) * 5,
+                label: row[3] || ''
+            }));
+
+            currentChart = new Chart(ctx, {
+                type: 'bubble',
+                data: {
+                    datasets: [{
+                        label: chartConfig.title || 'Bubble Chart',
+                        data: data,
+                        backgroundColor: getColorPalette(1, 0.6),
+                        borderColor: getColorPalette(1, 1),
+                        borderWidth: 2
+                    }]
+                },
+                options: getChartOptions('bubble')
+            });
+
+            canvas.style.display = 'block';
+        }
+
+        function createRadarChart(canvas) {
+            const ctx = canvas.getContext('2d');
+            
+            const labels = currentData.headers.slice(1);
+            const datasets = currentData.data.map((row, index) => ({
+                label: row[0],
+                data: row.slice(1).map(val => parseFloat(val) || 0),
+                backgroundColor: getColorPalette(1, 0.2)[0],
+                borderColor: getColorPalette(1, 1)[0],
+                borderWidth: 2,
+                pointBackgroundColor: getColorPalette(1, 1)[0],
+                pointBorderColor: '#fff',
+                pointHoverBackgroundColor: '#fff',
+                pointHoverBorderColor: getColorPalette(1, 1)[0]
+            }));
+
+            currentChart = new Chart(ctx, {
+                type: 'radar',
+                data: { labels, datasets },
+                options: getChartOptions('radar')
+            });
+
+            canvas.style.display = 'block';
+        }
+
+        function createSankeyChart(container) {
+            const width = 350;
+            const height = 280;
+            
+            // Clear container
+            d3.select(container).selectAll("*").remove();
+
+            const svg = d3.select(container)
+                .append("svg")
+                .attr("width", width)
+                .attr("height", height);
+
+            // Process data for sankey
+            const nodes = [];
+            const links = [];
+            const nodeMap = new Map();
+
+            currentData.data.forEach(row => {
+                const source = row[0];
+                const target = row[1];
+                const value = parseFloat(row[2]) || 0;
+
+                if (!nodeMap.has(source)) {
+                    nodeMap.set(source, nodes.length);
+                    nodes.push({ name: source });
+                }
+                if (!nodeMap.has(target)) {
+                    nodeMap.set(target, nodes.length);
+                    nodes.push({ name: target });
+                }
+
+                links.push({
+                    source: nodeMap.get(source),
+                    target: nodeMap.get(target),
+                    value: value
+                });
+            });
+
+            const sankey = d3.sankey()
+                .nodeWidth(15)
+                .nodePadding(10)
+                .extent([[1, 5], [width - 1, height - 5]]);
+
+            const { nodes: sankeyNodes, links: sankeyLinks } = sankey({
+                nodes: nodes.map(d => Object.assign({}, d)),
+                links: links.map(d => Object.assign({}, d))
+            });
+
+            // Draw links
+            svg.append("g")
+                .selectAll("path")
+                .data(sankeyLinks)
+                .join("path")
+                .attr("d", d3.sankeyLinkHorizontal())
+                .attr("stroke", getColorPalette(1, 0.5)[0])
+                .attr("stroke-width", d => Math.max(1, d.width))
+                .attr("fill", "none");
+
+            // Draw nodes
+            svg.append("g")
+                .selectAll("rect")
+                .data(sankeyNodes)
+                .join("rect")
+                .attr("x", d => d.x0)
+                .attr("y", d => d.y0)
+                .attr("height", d => d.y1 - d.y0)
+                .attr("width", d => d.x1 - d.x0)
+                .attr("fill", getColorPalette(nodes.length, 0.8))
+                .attr("stroke", "#000");
+
+            // Add labels
+            svg.append("g")
+                .selectAll("text")
+                .data(sankeyNodes)
+                .join("text")
+                .attr("x", d => d.x0 < width / 2 ? d.x1 + 6 : d.x0 - 6)
+                .attr("y", d => (d.y1 + d.y0) / 2)
+                .attr("dy", "0.35em")
+                .attr("text-anchor", d => d.x0 < width / 2 ? "start" : "end")
+                .style("font-size", "12px")
+                .style("fill", "#333")
+                .text(d => d.name);
+        }
+
+        function createWordCloud(container) {
+            const width = 350;
+            const height = 280;
+            
+            // Clear container
+            container.innerHTML = '';
+            
+            const words = currentData.data.map(row => [
+                row[0] || '',
+                parseInt(row[1]) || 1
+            ]);
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            container.appendChild(canvas);
+
+            WordCloud(canvas, {
+                list: words,
+                gridSize: 8,
+                weightFactor: function(size) {
+                    return Math.pow(size, 2.3) * width / 1024;
+                },
+                fontFamily: 'Times, serif',
+                color: function() {
+                    const colors = getColorPalette(6, 1);
+                    return colors[Math.floor(Math.random() * colors.length)];
+                },
+                rotateRatio: 0.5,
+                backgroundColor: '#fff'
+            });
+        }
+
+        function createTreemapChart(container) {
+            const width = 350;
+            const height = 280;
+            
+            d3.select(container).selectAll("*").remove();
+
+            const svg = d3.select(container)
+                .append("svg")
+                .attr("width", width)
+                .attr("height", height);
+
+            const data = {
+                children: currentData.data.map(row => ({
+                    name: row[0],
+                    value: parseFloat(row[1]) || 0
+                }))
+            };
+
+            const root = d3.hierarchy(data)
+                .sum(d => d.value)
+                .sort((a, b) => b.value - a.value);
+
+            d3.treemap()
+                .size([width, height])
+                .paddingInner(2)
+                (root);
+
+            const colors = getColorPalette(data.children.length, 0.8);
+
+            svg.selectAll("rect")
+                .data(root.leaves())
+                .join("rect")
+                .attr("x", d => d.x0)
+                .attr("y", d => d.y0)
+                .attr("width", d => d.x1 - d.x0)
+                .attr("height", d => d.y1 - d.y0)
+                .attr("fill", (d, i) => colors[i % colors.length])
+                .attr("stroke", "#fff")
+                .attr("stroke-width", 1);
+
+            svg.selectAll("text")
+                .data(root.leaves())
+                .join("text")
+                .attr("x", d => d.x0 + 3)
+                .attr("y", d => d.y0 + 15)
+                .style("font-size", "11px")
+                .style("fill", "#333")
+                .text(d => d.data.name);
+        }
+
+        // Chart helper functions
+        function getChartOptions(type) {
+            const baseOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: {
+                    duration: chartConfig.enableAnimations ? 1000 : 0
+                },
+                plugins: {
+                    title: {
+                        display: !!chartConfig.title,
+                        text: chartConfig.title
+                    },
+                    legend: {
+                        display: chartConfig.showLegend
+                    },
+                    tooltip: {
+                        enabled: chartConfig.showTooltips
+                    }
+                }
+            };
+
+            if (type === 'radar') {
+                baseOptions.scales = {
+                    r: {
+                        beginAtZero: true,
+                        pointLabels: {
+                            display: chartConfig.showLabels
+                        }
+                    }
+                };
+            }
+
+            return baseOptions;
+        }
+
+        function getColorPalette(count, alpha = 1) {
+            const palettes = {
+                blue: ['#1a73e8', '#4285f4', '#34a853', '#fbbc04', '#ea4335', '#9c27b0'],
+                green: ['#34a853', '#137333', '#0d652d', '#1e8e3e', '#81c995', '#c8e6c9'],
+                red: ['#ea4335', '#d93025', '#b52d07', '#f28b82', '#f8bbd9', '#fce8e6'],
+                yellow: ['#fbbc04', '#f9ab00', '#e8710a', '#fdd663', '#feefc3', '#fff8e1'],
+                purple: ['#9c27b0', '#8e24aa', '#7b1fa2', '#ab47bc', '#ce93d8', '#f3e5f5'],
+                orange: ['#ff9800', '#f57c00', '#e65100', '#ffb74d', '#ffcc02', '#fff3e0']
+            };
+
+            const selectedPalette = palettes[chartConfig.color] || palettes.blue;
+            const colors = [];
+            
+            for (let i = 0; i < count; i++) {
+                const color = selectedPalette[i % selectedPalette.length];
+                if (alpha < 1) {
+                    // Convert hex to rgba
+                    const r = parseInt(color.slice(1, 3), 16);
+                    const g = parseInt(color.slice(3, 5), 16);
+                    const b = parseInt(color.slice(5, 7), 16);
+                    colors.push(`rgba(${r}, ${g}, ${b}, ${alpha})`);
+                } else {
+                    colors.push(color);
+                }
+            }
+            
+            return count === 1 ? colors : colors;
+        }
+
+        function updatePreview() {
+            if (currentChart) {
+                // Update existing chart
+                currentChart.options.plugins.title.text = chartConfig.title;
+                currentChart.options.plugins.legend.display = chartConfig.showLegend;
+                currentChart.options.plugins.tooltip.enabled = chartConfig.showTooltips;
+                currentChart.options.animation.duration = chartConfig.enableAnimations ? 1000 : 0;
+                
+                // Update colors
+                const newColors = getColorPalette(currentChart.data.datasets.length, 0.8);
+                currentChart.data.datasets.forEach((dataset, index) => {
+                    dataset.backgroundColor = newColors[index] || newColors[0];
+                    dataset.borderColor = getColorPalette(1, 1)[0];
+                });
+                
+                currentChart.update();
+            }
+        }
+
+        function refreshPreview() {
+            if (selectedChartType && currentData && currentData.success) {
+                generateChart();
+            }
+        }
+
+        function exportChart() {
+            if (!currentChart && !document.querySelector('#d3Chart svg') && !document.querySelector('#d3Chart canvas')) {
+                showAlert('Please generate a chart first', 'error');
+                return;
+            }
+
+            showAlert('Exporting chart...', 'info');
+
+            try {
+                let imageData;
+                
+                // Get image data based on chart type
+                if (currentChart) {
+                    // Chart.js charts
+                    imageData = document.getElementById('chartCanvas').toDataURL('image/png');
+                } else if (document.querySelector('#d3Chart canvas')) {
+                    // Word cloud
+                    imageData = document.querySelector('#d3Chart canvas').toDataURL('image/png');
+                } else if (document.querySelector('#d3Chart svg')) {
+                    // SVG charts - convert to canvas first
+                    const svg = document.querySelector('#d3Chart svg');
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    const data = new XMLSerializer().serializeToString(svg);
+                    const DOMURL = window.URL || window.webkitURL || window;
+                    
+                    const img = new Image();
+                    const svgBlob = new Blob([data], {type: 'image/svg+xml;charset=utf-8'});
+                    const url = DOMURL.createObjectURL(svgBlob);
+                    
+                    img.onload = function() {
+                        canvas.width = svg.clientWidth;
+                        canvas.height = svg.clientHeight;
+                        ctx.fillStyle = 'white';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                        ctx.drawImage(img, 0, 0);
+                        DOMURL.revokeObjectURL(url);
+                        
+                        const imageData = canvas.toDataURL('image/png');
+                        exportToGoogleSheets(imageData);
+                    };
+                    
+                    img.src = url;
+                    return;
+                }
+
+                exportToGoogleSheets(imageData);
+                
+            } catch (error) {
+                console.error('Error exporting chart:', error);
+                showAlert('Error exporting chart: ' + error.message, 'error');
+            }
+        }
+
+        function exportToGoogleSheets(imageData) {
+            google.script.run
+                .withSuccessHandler(function(result) {
+                    if (result.success) {
+                        showAlert('Chart exported successfully to Google Drive!', 'success');
+                        
+                        // Update analytics
+                        google.script.run.updateAnalytics('export_chart', selectedChartType);
+                    } else {
+                        showAlert('Error exporting chart: ' + result.error, 'error');
+                    }
+                })
+                .withFailureHandler(function(error) {
+                    console.error('Export error:', error);
+                    showAlert('Error exporting chart', 'error');
+                })
+                .exportChartImage('temp_chart_id', imageData);
+        }
+
+        function showAlert(message, type) {
+            // Remove existing alerts
+            document.querySelectorAll('.alert').forEach(el => el.remove());
+            
+            const alert = document.createElement('div');
+            alert.className = `alert ${type}`;
+            alert.innerHTML = `
+                <span>${getAlertIcon(type)}</span>
+                <span>${message}</span>
+            `;
+            
+            document.querySelector('.container').insertBefore(alert, document.querySelector('.container').firstChild);
+            
+            // Auto-remove after 5 seconds
+            setTimeout(() => {
+                if (alert.parentNode) {
+                    alert.remove();
+                }
+            }, 5000);
+        }
+
+        function getAlertIcon(type) {
+            const icons = {
+                success: '✅',
+                error: '❌',
+                info: 'ℹ️',
+                warning: '⚠️'
+            };
+            return icons[type] || 'ℹ️';
+        }
+    </script>
+</body>
+</html>
