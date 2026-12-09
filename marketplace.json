@@ -68,6 +68,12 @@
       {
         "eval": "(function () { const sheet = SpreadsheetApp.getActiveSheet(); sheet.clear(); sheet.getRange(1, 1, 5, 2).setValues([['Example stage', 'Example count'], ['Visitors', 12000], ['Sign-ups', 2400], ['Trials', 900], ['Paid', 310]]); sheet.getRange(1, 1, 5, 2).activate(); })()"
       }
-    ]
+    ],
+    "clicks": [
+      "[data-type=\"funnel\"]",
+      "text=Use Selected Range",
+      "#generateBtn"
+    ],
+    "scrollTo": "#previewSection"
   }
 }
